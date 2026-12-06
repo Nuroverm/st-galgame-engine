@@ -3,7 +3,7 @@ name: st-galgame-engine
 description: >-
   Integrate, restyle, preview, build, or troubleshoot the modular frontend/backend-separated
   SillyTavern & Web Galgame / 2.5D DRV3 / Live2D / 10-expression diff runtime engine
-  (Nuroverm/st-galgame-engine@v1.3.0). Use whenever a user wants to add a Galgame stage,
+  (Nuroverm/st-galgame-engine@v1.3.1). Use whenever a user wants to add a Galgame stage,
   connect image hosts with editable online hot-updatable assets-manifest.json, choose from
   the 6 built-in ready-to-use themes (default, cyberpunk, washi, retro-rpg, cinema,
   frosted-glass) or rapidly restyle them with live desktop/mobile preview, build inline
@@ -14,7 +14,7 @@ description: >-
 
 # `st-galgame-engine` Universal Integration & Rapid Restyling Skill
 
-Use this skill to integrate or restyle the open-source runtime engine **`Nuroverm/st-galgame-engine`** (recommended immutable tag: **`v1.3.0`**) for any SillyTavern rolecard or standalone Web frontend.
+Use this skill to integrate or restyle the open-source runtime engine **`Nuroverm/st-galgame-engine`** (recommended immutable tag: **`v1.3.1`**) for any SillyTavern rolecard or standalone Web frontend.
 
 Core architecture rule: **3-tier separation — never copy or fork `engine-core.js` / `wand-settings.js` into card projects, and keep image-host URLs/asset catalogs editable in an external `assets-manifest.json` (`assetManifestUrl`) for zero-reimport online hot updates.** Keep runtime logic on the shared CDN engine; start from one of the **6 built-in ready-to-use native themes** (`default`, `cyberpunk`, `washi`, `retro-rpg`, `cinema`, `frosted-glass` in `dist/themes/*.css`), use it directly via `--theme <name>`, OR rapidly fine-tune its CSS tokens (`ZONE A`) with live verification in **`preview.html`**.
 
@@ -33,7 +33,7 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
 | **Pure Headless Library (Parser / Assets / Cache / Audio)** | `dist/engine-core.js` only | `{ autoMount: false }` | **Zero DOM required**; call `STGalgameEngine.parser`, `.assets`, `.audio`, `.prefs` |
 
 ### Production CDN URLs (Pin an Immutable Tag — Never `@main`)
-- Primary host: `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/`
+- Primary host: `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.1/dist/`
   - Runtime: `engine-core.js`, `wand-settings.js`
   - Shell & Workbench: `default-shell.html`, `preview-workbench.html`
   - 6 Standalone Drop-In Themes (each bundles `ZONE B` mobile safety): `themes/default.css` (alias `default-theme.css`), `themes/cyberpunk.css`, `themes/washi.css`, `themes/retro-rpg.css`, `themes/cinema.css`, `themes/frosted-glass.css`

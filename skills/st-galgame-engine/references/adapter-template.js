@@ -104,7 +104,7 @@
     }, sc, extra || {});
   }
 
-  // 对接 Nuroverm/st-galgame-engine@v1.3.0 的通用适配器模板
+  // 对接 Nuroverm/st-galgame-engine@v1.3.1 的通用适配器模板
   window.__THEATER_ADAPTER__ = {
     // === 1. 多卡隔离持久化键（每张卡务必改成全局唯一前缀！）===
     id: 'my-project-v1',
@@ -121,8 +121,9 @@
     // 把图床链接、角色立绘/换装/表情和背景列表存成在线 assets-manifest.json（见 references/assets-manifest.example.json）
     // 以后换图床、修白底图、加新换装只需编辑云端 JSON 并递增 mediaBindingVersion，玩家无需重新导入角色卡！
     // 若暂不启用远程热更新，把 assetManifestUrl 留空字符串 '' 即可，引擎自动使用下方本地配置。
-    assetManifestUrl: '', // 例：'https://YOUR_USER.github.io/YOUR_ASSETS_REPO/assets-manifest.json'
-    autoSyncManifest: true,
+    // 默认 false：先在「差分 · 设置 → 图床与缓存」保存 JSON 路径，点「点击更新」时再拉取刷新（如需启动自动拉取请设为 true）
+    assetManifestUrl: '', // 例：'./assets-manifest.json' 或 'https://YOUR_USER.github.io/YOUR_ASSETS_REPO/assets-manifest.json'
+    autoSyncManifest: false,
 
     // 本地离线兜底图床基址：生产环境请钉死具体 commit SHA 或不可变 Tag（例如 @a1b2c3d），避免使用 @main
     defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/YOUR_USER/YOUR_ASSETS_REPO@COMMIT_SHA',

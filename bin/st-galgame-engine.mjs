@@ -21,8 +21,13 @@
  *   doctor <manifest.json|project-dir> [--online] [--timeout 5000]
  *     Validate assets-manifest.json schema/typos, adapter guardrails & persistence keys,
  *     and (with --online) probe remote HTTP 200, CORS headers, and asset size budgets.
+ *
+ *   preview [project-dir] [--port 4321]
+ *     Start a local zero-dep HTTP preview server supporting real-time local JSON writing
+ *     (both File System Access API and PUT /__st_local_manifest) and manual click-to-update.
  */
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -52,7 +57,7 @@ const PRESET_MODULES = {
 };
 
 function printUsage() {
-  console.log(`st-galgame-engine CLI (v1.3.0)
+  console.log(`st-galgame-engine CLI (v1.3.1)
 
 Usage:
   st-galgame-engine themes
@@ -66,6 +71,7 @@ Usage:
                           [--regex-json <path>] [--streaming-out <path>]
                           [--preview-out <path>] [--skip-cdn-check]
   st-galgame-engine doctor <manifest.json|project-dir> [--online] [--timeout 5000]
+  st-galgame-engine preview [project-dir] [--port 4321]
   (Omit --html / --css to directly use any built-in native theme via --theme.)
 `);
 }
@@ -371,6 +377,90 @@ async function cmdDoctor(positional, flags) {
   if (errors.length > 0) process.exit(1);
 }
 
+function cmdPreview(positional, flags) {
+  const rootDir = path.resolve(positional[0] || REPO_ROOT);
+  const port = Math.max(1024, Math.min(65535, Number(flags.port) || 4321));
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.webm': 'video/webm',
+  };
+  const safeResolveInRoot = (relPath) => {
+    const clean = decodeURIComponent(String(relPath || '').split('?')[0]).replace(/^\/+/, '');
+    const abs = path.resolve(rootDir, clean || '.');
+    const normRoot = rootDir.endsWith(path.sep) ? rootDir : (rootDir + path.sep);
+    if (abs !== rootDir && !abs.startsWith(normRoot)) return '';
+    return abs;
+  };
+  const server = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1:' + port);
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, PUT, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, If-None-Match');
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+
+    if (req.method === 'PUT' && reqUrl.pathname === '/__st_local_manifest') {
+      const rel = reqUrl.searchParams.get('path') || './assets-manifest.json';
+      const target = safeResolveInRoot(rel);
+      if (!target || !target.toLowerCase().endsWith('.json')) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Only .json files inside the preview workspace may be written.' }));
+        return;
+      }
+      const chunks = [];
+      req.on('data', c => chunks.push(c));
+      req.on('end', () => {
+        try {
+          const body = Buffer.concat(chunks).toString('utf8');
+          const parsed = JSON.parse(body);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Root must be a JSON object');
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, JSON.stringify(parsed, null, 2) + '\n', 'utf8');
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, path: target }));
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: String(err && err.message || err) }));
+        }
+      });
+      return;
+    }
+
+    let target = safeResolveInRoot(reqUrl.pathname);
+    if (!target) { res.writeHead(403); res.end('Forbidden'); return; }
+    if (fs.existsSync(target) && fs.statSync(target).isDirectory()) {
+      const candidates = ['preview.html', 'dist/preview-workbench.html', 'index.html'];
+      const found = candidates.map(c => path.join(target, c)).find(p => fs.existsSync(p));
+      if (found) target = found;
+    }
+    if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
+      res.writeHead(404); res.end('Not found'); return;
+    }
+    const ext = path.extname(target).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Cache-Control': 'no-store',
+    });
+    if (req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(target).pipe(res);
+  });
+  server.listen(port, '127.0.0.1', () => {
+    const entryHint = fs.existsSync(path.join(rootDir, 'preview.html'))
+      ? '/preview.html'
+      : '/dist/preview-workbench.html';
+    console.log(`st-galgame-engine local preview server running at http://127.0.0.1:${port}${entryHint}`);
+    console.log(`Serving workspace: ${rootDir} (real-time local JSON write enabled via File System Access API & PUT /__st_local_manifest)`);
+  });
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const { flags, positional } = parseFlags(rest);
 
@@ -387,6 +477,8 @@ if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') {
   await cmdBuild(flags);
 } else if (cmd === 'doctor') {
   await cmdDoctor(positional, flags);
+} else if (cmd === 'preview') {
+  cmdPreview(positional, flags);
 } else {
   console.error(`Unknown command: ${cmd}`);
   printUsage();

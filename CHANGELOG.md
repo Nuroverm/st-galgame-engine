@@ -2,6 +2,19 @@
 
 All notable changes to `st-galgame-engine` are documented in this file.
 
+## [1.3.1] - 2026-12-07
+
+### Added
+- **Live Sprite Diff Link Editor + Real-Time Local JSON Writing**:
+  - Inside `wand-settings.js` **「角色差分鉴赏」（立绘预览界面）**, directly edit the current character/form/outfit/expression/media link right below the preview box; edits immediately preview in-place and write directly to your bound local `assets-manifest.json` file in real time (via native File System Access API `showOpenFilePicker()` on HTTPS / `127.0.0.1`, or `PUT /__st_local_manifest` when running `cli preview`, with 1-click export fallback on `file://`).
+  - Upgraded `dist/preview-workbench.html` Studio **「图床清单」** tab with matching real-time local JSON binding & visual link fields + pull-from-preview button.
+  - Added zero-dependency local dev preview command `node bin/st-galgame-engine.mjs preview [dir] [--port 4321]` supporting both live local JSON writing (`PUT /__st_local_manifest`) and relative JSON path loading (`./assets-manifest.json`).
+
+### Changed
+- **Manual-First JSON Manifest Updating from Settings**:
+  - `autoSyncManifest` now defaults to `false` (no silent background overwrite on boot unless explicitly set `autoSyncManifest: true`).
+  - In `wand-settings.js` **「图床与缓存」**, separated **「保存路径（暂不更新）」** from **「点击更新（拉取 JSON）」** (supporting relative paths like `./assets-manifest.json`, remote HTTPS URLs, and direct reads from a bound local `FileSystemFileHandle` even on GitHub Pages HTTPS), plus **「选本地 JSON 更新」**.
+
 ## [1.3.0] - 2026-12-07
 
 ### Added

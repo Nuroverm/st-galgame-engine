@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/schemas/assets-manifest.schema.json",
+  "$id": "https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.1/schemas/assets-manifest.schema.json",
   "title": "st-galgame-engine Assets Manifest",
   "description": "Editable remote JSON asset manifest for st-galgame-engine online hot updates (assetManifestUrl).",
   "type": "object",

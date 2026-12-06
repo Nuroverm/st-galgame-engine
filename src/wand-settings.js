@@ -3,6 +3,7 @@ import {
   buildExportableManifest,
   fetchRemoteManifest,
   mergeManifestIntoState,
+  setAssetLinkInManifest,
 } from './shared/manifest.js';
 
 (function () {
@@ -308,11 +309,19 @@ import {
     const s = String(rawUrl || '').trim();
     if (!s) return '';
     const scope = hw || getHostWin();
-    if (/^(data:|blob:|\/|\.)/i.test(s)) return s;
+    if (/^(data:|blob:)/i.test(s)) return s;
     if (/^https?:/i.test(s)) return rewriteUrlHostIfSticky(s, scope);
-    const cleanBase = String(base || '').trim().replace(/\/+$/, '');
-    if (!cleanBase) return s;
-    return rewriteUrlHostIfSticky(cleanBase + '/' + s.replace(/^\/+/, ''), scope);
+    let joined = s;
+    if (!/^(\/|\.)/.test(s)) {
+      const cleanBase = String(base || '').trim().replace(/\/+$/, '');
+      if (cleanBase) joined = cleanBase + '/' + s.replace(/^\/+/, '');
+    }
+    if (/^https?:/i.test(joined)) return rewriteUrlHostIfSticky(joined, scope);
+    // 若弹窗挂载在父窗口（如 preview-workbench.html）而素材路径相对当前 iframe，则相对当前 iframe 解析为绝对 URL 避免 404
+    if (scope !== window && typeof window.location === 'object' && /^https?:/i.test(String(window.location.href || ''))) {
+      try { return new URL(joined, window.location.href).href; } catch (_) {}
+    }
+    return joined;
   }
 
   function hasDualFormInPresets(presets, charName) {
@@ -443,7 +452,18 @@ import {
     SC + ' .btn { min-height: 44px; padding: 0 16px; border-radius: 999px; }',
     SC + ' .preview-box { border-radius: 14px; }',
     SC + ' input[type="text"] { min-height: 44px; border-radius: 12px; }',
-    SC + ' .row-sub, ' + SC + ' .ctrl-label, ' + SC + ' .preview-path, ' + SC + ' .char-tag { color: #6b6154; }',
+    SC + ' .preview-path { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border-radius: 10px; border: 1px solid #d8cdb8; background: #f7f1e3; font-size: 11.5px; color: #6b6154; }',
+    SC + ' .preview-path-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-weight: 700; color: #5b4a3a; }',
+    SC + ' .preview-path-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }',
+    SC + ' .preview-path-row input[type="text"] { flex: 1; min-width: 200px; min-height: 36px; padding: 5px 10px; border-radius: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }',
+    SC + ' .btn-sm { min-height: 34px !important; padding: 0 11px !important; font-size: 11.5px !important; }',
+    SC + ' .bind-badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(22, 163, 74, 0.14); color: #166534; font-weight: 700; }',
+    SC + ' .bind-badge.unbound { background: rgba(180, 83, 9, 0.12); color: #92400e; }',
+    SC + ' .dialog.night .preview-path { background: #1a263c; border-color: #5c6e87; color: #cfc5ae; }',
+    SC + ' .dialog.night .preview-path-head { color: #e8dcc4; }',
+    SC + ' .dialog.night .bind-badge { background: rgba(52, 211, 153, 0.18); color: #a7f3d0; }',
+    SC + ' .dialog.night .bind-badge.unbound { background: rgba(251, 191, 36, 0.18); color: #fde68a; }',
+    SC + ' .row-sub, ' + SC + ' .ctrl-label, ' + SC + ' .char-tag { color: #6b6154; }',
     SC + ' .dialog.night { background: #22304a; border-color: rgba(232, 197, 107, 0.4); color: #f2eada; }',
     SC + ' .dialog.night .head { background: #1f2b40; border-bottom-color: #5c6e87; }',
     SC + ' .dialog.night .title, ' + SC + ' .dialog.night .card-title, ' + SC + ' .dialog.night .row { color: #f2eada; }',
@@ -518,6 +538,108 @@ import {
 
     const firstChar = (groups[0] && groups[0].names[0]) || Object.keys(presets)[0] || '';
 
+    let localHandle = null;
+    let localDraft = null;
+    let localFileName = '';
+    try {
+      localHandle = hw.__ST_GALGAME_LOCAL_JSON_HANDLE__ || null;
+      localDraft = hw.__ST_GALGAME_LOCAL_JSON_DRAFT__ || null;
+      localFileName = hw.__ST_GALGAME_LOCAL_JSON_NAME__ || (localHandle && localHandle.name) || '';
+    } catch (_) {}
+
+    function ensureLocalDraft() {
+      if (!localDraft) {
+        localDraft = JSON.parse(JSON.stringify(buildExportManifest(hw, adapter)));
+        try { hw.__ST_GALGAME_LOCAL_JSON_DRAFT__ = localDraft; } catch (_) {}
+      }
+      return localDraft;
+    }
+
+    function saveHandleState() {
+      try {
+        hw.__ST_GALGAME_LOCAL_JSON_HANDLE__ = localHandle;
+        hw.__ST_GALGAME_LOCAL_JSON_DRAFT__ = localDraft;
+        hw.__ST_GALGAME_LOCAL_JSON_NAME__ = localFileName;
+      } catch (_) {}
+    }
+
+    async function writeDraftToLocalDisk() {
+      const draft = ensureLocalDraft();
+      const jsonText = JSON.stringify(draft, null, 2) + '\n';
+      const nowTime = new Date().toTimeString().slice(0, 8);
+      // 通道 1：浏览器原生 File System Access API 实时直写本地硬盘文件
+      if (localHandle && typeof localHandle.createWritable === 'function') {
+        const writable = await localHandle.createWritable();
+        await writable.write(jsonText);
+        await writable.close();
+        return { ok: true, mode: 'fsa', label: '已实时写入本地 ' + (localFileName || 'assets-manifest.json') + '（' + nowTime + '）' };
+      }
+      // 通道 2：本地 cli preview 开发服 PUT 实时直写本地文件
+      const targetPath = String(ui.manifestUrl || './assets-manifest.json').trim();
+      if (typeof fetch === 'function' && /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\//i.test(String(location.href || '')) && !/^https?:\/\//i.test(targetPath)) {
+        try {
+          const putRes = await fetch('/__st_local_manifest?path=' + encodeURIComponent(targetPath), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json;charset=utf-8' },
+            body: jsonText,
+          });
+          if (putRes && putRes.ok) {
+            return { ok: true, mode: 'dev-server', label: '已通过本地预览服务实时写入 ' + targetPath + '（' + nowTime + '）' };
+          }
+        } catch (_) {}
+      }
+      return { ok: false, mode: 'memory-only', label: '已更新草稿预览（尚未绑定本地硬盘文件：请点「绑定本地 JSON」开启实时写盘，或点「导出 JSON」保存）' };
+    }
+
+    async function bindLocalJsonFile() {
+      const pickerFn = (typeof hw.showOpenFilePicker === 'function' && hw.showOpenFilePicker.bind(hw))
+        || (typeof window.showOpenFilePicker === 'function' && window.showOpenFilePicker.bind(window));
+      if (pickerFn) {
+        try {
+          const handles = await pickerFn({
+            multiple: false,
+            types: [{ description: 'JSON Manifest', accept: { 'application/json': ['.json'] } }]
+          });
+          if (!handles || !handles[0]) return;
+          localHandle = handles[0];
+          localFileName = localHandle.name || 'assets-manifest.json';
+          const fileObj = await localHandle.getFile();
+          const txt = (await fileObj.text()).trim();
+          if (txt) {
+            const parsed = JSON.parse(txt);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              localDraft = parsed;
+            }
+          } else {
+            localDraft = JSON.parse(JSON.stringify(buildExportManifest(hw, adapter)));
+          }
+          if (!ui.manifestUrl) {
+            ui.manifestUrl = './' + localFileName;
+            const cfg = loadMediaConfig(hw, adapter);
+            cfg.assetManifestUrl = ui.manifestUrl;
+            saveMediaConfig(hw, adapter, cfg);
+          }
+          saveHandleState();
+          ui.toast = '已绑定本地文件 ' + localFileName + '：在立绘预览界面修改链接会实时写入该文件；到「图床与缓存」点「点击更新」即可同步到剧场！';
+          render();
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          ui.toast = '绑定本地文件失败：' + String((err && err.message) || err);
+          render();
+          return;
+        }
+      }
+      // file:// 或不支持 showOpenFilePicker 的浏览器：提示或触发普通文件导入
+      const localFileInp = modalRoot.querySelector('#inpBindFallbackFile');
+      if (localFileInp) {
+        localFileInp.click();
+      } else {
+        ui.toast = '当前页面不支持直接写硬盘（如 file:// 打开）；请通过在线预览台或运行 cli preview 打开，或使用「导出 JSON」。';
+        render();
+      }
+    }
+
     const ui = {
       tab: _io.tab || 'diffs',
       charName: (_io.charName && presets[_io.charName]) ? _io.charName : firstChar,
@@ -530,21 +652,28 @@ import {
       muted: isSoundMuted(hw),
       assetBase: mediaCfg.assetBaseUrl || adapter.defaultAssetBaseUrl || '',
       manifestUrl: mediaCfg.assetManifestUrl || (Array.isArray(adapter.assetManifestUrl) ? adapter.assetManifestUrl[0] : (adapter.assetManifestUrl || '')),
+      liveWriteLocal: true,
       toast: ''
     };
 
     function hasDualForm(charName) {
-      return hasDualFormInPresets(presets, charName);
+      return hasDualFormInPresets((localDraft && localDraft.characters) || presets, charName);
     }
 
     function resolvePreviewCandidate() {
-      return resolvePreviewForAdapter(hw, adapter, {
+      const previewAdapter = localDraft
+        ? Object.assign({}, adapter, {
+            defaultAssetBaseUrl: localDraft.assetBaseUrl || adapter.defaultAssetBaseUrl,
+            presetCharacters: Object.assign({}, presets, localDraft.characters || {})
+          })
+        : adapter;
+      return resolvePreviewForAdapter(hw, previewAdapter, {
         charName: ui.charName,
         formKey: ui.formKey,
         outfitKey: ui.outfitKey,
         exprKey: ui.exprKey,
         mediaMode: ui.mediaMode,
-        assetBase: ui.assetBase
+        assetBase: (localDraft && localDraft.assetBaseUrl) || ui.assetBase
       });
     }
 
@@ -628,6 +757,11 @@ import {
         mediaHtml = '<img class="preview-media" src="' + escHtml(cand.url) + '" alt="' + escHtml(ui.charName) + '" id="diffMediaEl" />';
       }
 
+      const bindBadge = localHandle
+        ? '<span class="bind-badge">已绑定实时写入：' + escHtml(localFileName || 'assets-manifest.json') + '</span>'
+        : '<span class="bind-badge unbound">未绑定本地 JSON（仅草稿预览）</span>';
+      const slotDesc = escHtml(ui.charName + ' · ' + (ui.outfitKey === 'default' ? (dual ? ui.formKey : '默认常装') : ui.outfitKey) + ' · ' + ui.exprKey + ' · ' + (ui.mediaMode === 'video' ? '动态呼吸' : (ui.mediaMode === 'sprite' ? '静态立绘' : '方形头像')));
+
       return '<div class="diff-layout">' +
         '<div class="char-list">' + charListHtml + '</div>' +
         '<div class="stage-panel">' +
@@ -639,7 +773,17 @@ import {
             '<div class="ctrl-row"><span class="ctrl-label">衬底</span><div class="pill-group">' + bgPills + '</div></div>' +
           '</div>' +
           '<div class="preview-box bg-' + ui.bgMode + '" id="diffPreviewBox">' + mediaHtml + '</div>' +
-          '<div class="preview-path"><span>路径：<span class="mono">' + escHtml(cand.raw || '未配置') + '</span></span></div>' +
+          '<div class="preview-path">' +
+            '<div class="preview-path-head"><span>编辑当前链接（' + slotDesc + '）</span>' + bindBadge + '</div>' +
+            '<div class="preview-path-row">' +
+              '<input type="text" id="inpDiffAssetUrl" value="' + escHtml(cand.raw || '') + '" placeholder="输入相对路径（如 sprites/hero.png）或完整 https:// 链接，改完自动写入本地 JSON" />' +
+              '<button type="button" class="btn btn-primary btn-sm" data-action="apply-diff-link">写入本地 JSON</button>' +
+              '<button type="button" class="btn btn-sm" data-action="bind-local-json">' + (localHandle ? '重绑本地 JSON' : '绑定本地 JSON') + '</button>' +
+              '<button type="button" class="btn btn-sm" data-action="export-manifest">导出 JSON</button>' +
+            '</div>' +
+            '<div class="row-sub">修改此处仅实时更新当前预览与本地 JSON 文件，不打断舞台；需要同步到小剧场时，请切到「图床与缓存」点「点击更新」。</div>' +
+          '</div>' +
+          '<input type="file" id="inpBindFallbackFile" accept=".json,application/json" style="display:none;" />' +
         '</div>' +
       '</div>';
     }
@@ -693,16 +837,21 @@ import {
           '</div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-title">远程 JSON 清单在线热更新</div>' +
-          '<div class="row-sub">将图床链接、立绘/换装/表情路径与场景表存成在线 <span class="mono">assets-manifest.json</span>，改云端 JSON 即可全玩家热更新，无需重导角色卡。</div>' +
+          '<div class="card-title">JSON 图床清单设置（点击更新时生效）</div>' +
+          '<div class="row-sub">先在下方填好 <span class="mono">assets-manifest.json</span> 路径或网址并保存；以后编辑完 JSON，点击「点击更新」时才会拉取并刷新舞台。</div>' +
           '<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">' +
-            '<label style="font-size:12px;color:#6b6154;font-weight:700;">远程清单地址（assetManifestUrl）</label>' +
-            '<input type="text" id="inpManifestUrl" value="' + escHtml(ui.manifestUrl) + '" placeholder="https://<user>.github.io/<assets-repo>/assets-manifest.json" />' +
+            '<label style="font-size:12px;color:#6b6154;font-weight:700;">JSON 清单文件路径 / 网址（assetManifestUrl）</label>' +
+            '<input type="text" id="inpManifestUrl" value="' + escHtml(ui.manifestUrl) + '" placeholder="./assets-manifest.json 或 https://<user>.github.io/<repo>/assets-manifest.json" />' +
           '</div>' +
           '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">' +
-            '<button type="button" class="btn btn-primary" data-action="sync-manifest">立即拉取 JSON 热更新</button>' +
+            '<button type="button" class="btn" data-action="save-manifest-url">保存路径（暂不更新）</button>' +
+            '<button type="button" class="btn btn-primary" data-action="sync-manifest">点击更新（拉取 JSON）</button>' +
+            '<button type="button" class="btn" data-action="bind-local-json">' + (localHandle ? '已绑定：' + escHtml(localFileName) : '绑定本地 JSON 文件') + '</button>' +
+            '<button type="button" class="btn" data-action="pick-local-manifest">选本地 JSON 更新</button>' +
             '<button type="button" class="btn" data-action="export-manifest">导出当前配置为 JSON</button>' +
           '</div>' +
+          '<input type="file" id="inpLocalManifestFile" accept=".json,application/json" style="display:none;" />' +
+          '<input type="file" id="inpBindFallbackFile" accept=".json,application/json" style="display:none;" />' +
         '</div>' +
       '</div>';
     }
@@ -881,33 +1030,162 @@ import {
         render();
       });
 
-      modalRoot.querySelector('[data-action="sync-manifest"]')?.addEventListener('click', async function () {
+      modalRoot.querySelector('[data-action="save-manifest-url"]')?.addEventListener('click', function () {
         const inp = modalRoot.querySelector('#inpManifestUrl');
         const nextUrl = inp ? inp.value.trim() : '';
         ui.manifestUrl = nextUrl;
-        if (!nextUrl) {
-          ui.toast = '请先填写远程 assets-manifest.json 链接。';
+        const cfg = loadMediaConfig(hw, adapter);
+        if (nextUrl) {
+          if (cfg.assetManifestUrl !== nextUrl) delete cfg.manifestEtag;
+          cfg.assetManifestUrl = nextUrl;
+        } else {
+          delete cfg.assetManifestUrl;
+          delete cfg.manifestEtag;
+        }
+        saveMediaConfig(hw, adapter, cfg);
+        ui.toast = nextUrl
+          ? '已保存 JSON 清单路径（未立即拉取），需要更新时请点「点击更新」。'
+          : '已清空 JSON 清单路径。';
+        render();
+      });
+
+      modalRoot.querySelector('[data-action="bind-local-json"]')?.addEventListener('click', function () {
+        bindLocalJsonFile();
+      });
+
+      const bindFallbackInp = modalRoot.querySelector('#inpBindFallbackFile');
+      if (bindFallbackInp) {
+        bindFallbackInp.addEventListener('change', async function () {
+          const f = bindFallbackInp.files && bindFallbackInp.files[0];
+          if (!f) return;
+          try {
+            const parsed = JSON.parse(await f.text());
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              localDraft = parsed;
+              localFileName = f.name;
+              saveHandleState();
+              ui.toast = '已载入本地草稿 ' + f.name + '（当前环境不支持直写硬盘，修改完链接后请点「导出 JSON」覆盖原文件；或在 HTTPS 在线预览台 / cli preview 下实现免下载实时写盘）。';
+            }
+          } catch (err) {
+            ui.toast = 'JSON 解析失败：' + String((err && err.message) || err);
+          }
+          render();
+        });
+      }
+
+      async function commitDiffLinkEdit() {
+        const inp = modalRoot.querySelector('#inpDiffAssetUrl');
+        if (!inp) return;
+        const nextUrl = inp.value.trim();
+        const draft = ensureLocalDraft();
+        setAssetLinkInManifest(draft, {
+          charName: ui.charName,
+          formKey: ui.formKey,
+          outfitKey: ui.outfitKey,
+          exprKey: ui.exprKey,
+          mediaMode: ui.mediaMode,
+          newUrl: nextUrl,
+        });
+        draft.mediaBindingVersion = 'edit-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        saveHandleState();
+        try {
+          const wr = await writeDraftToLocalDisk();
+          ui.toast = wr.label;
+        } catch (err) {
+          ui.toast = '写入本地 JSON 失败：' + String((err && err.message) || err);
+        }
+        render();
+      }
+
+      modalRoot.querySelector('[data-action="apply-diff-link"]')?.addEventListener('click', function () {
+        commitDiffLinkEdit();
+      });
+      const diffUrlInp = modalRoot.querySelector('#inpDiffAssetUrl');
+      if (diffUrlInp) {
+        diffUrlInp.addEventListener('change', function () {
+          if (ui.liveWriteLocal) commitDiffLinkEdit();
+        });
+        diffUrlInp.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            commitDiffLinkEdit();
+          }
+        });
+      }
+
+      modalRoot.querySelector('[data-action="sync-manifest"]')?.addEventListener('click', async function () {
+        const inp = modalRoot.querySelector('#inpManifestUrl');
+        const nextUrl = inp ? inp.value.trim() : ui.manifestUrl;
+        ui.manifestUrl = nextUrl;
+        if (!nextUrl && !localHandle) {
+          ui.toast = '请先填写 assets-manifest.json 文件路径或网址，或点击「绑定本地 JSON 文件」。';
           render();
           return;
         }
-        ui.toast = '正在拉取远程 JSON 图床清单…';
+        ui.toast = '正在读取 JSON 清单并更新…';
         render();
-        const res = await syncManifestForAdapter(hw, adapter, nextUrl, { noCache: true });
+        let res = nextUrl ? await syncManifestForAdapter(hw, adapter, nextUrl, { force: true, noCache: true }) : { ok: false, reason: 'no-url' };
+        // 若远端/相对路径拉取失败但已绑定本地硬盘 FileHandle（例如在 GitHub Pages HTTPS 上编辑本地 D 盘 JSON），自动直接从绑定文件读取最新内容更新！
+        if ((!res || !res.ok) && localHandle && typeof localHandle.getFile === 'function') {
+          try {
+            const fileObj = await localHandle.getFile();
+            const parsed = JSON.parse(await fileObj.text());
+            res = applyManifestForAdapter(hw, adapter, parsed, { manifestUrl: nextUrl || ('./' + localFileName), persist: true });
+            if (res && res.ok) {
+              localDraft = JSON.parse(JSON.stringify(parsed));
+              saveHandleState();
+            }
+          } catch (err) {
+            res = { ok: false, reason: String((err && err.message) || err) };
+          }
+        }
         if (res && res.ok) {
+          if (res.manifest) {
+            localDraft = JSON.parse(JSON.stringify(res.manifest));
+            saveHandleState();
+          }
           rebuildGroups();
           if (!presets[ui.charName]) ui.charName = (groups[0] && groups[0].names[0]) || Object.keys(presets)[0] || '';
           ui.assetBase = res.assetBaseUrl || ui.assetBase;
-          ui.toast = '热更新成功！当前图床版本：' + (res.version || 'latest');
+          ui.toast = '更新成功！已应用清单版本：' + (res.version || 'latest');
         } else {
-          ui.toast = '拉取失败（' + String((res && res.reason) || '网络异常') + '），已保留本地配置。';
+          ui.toast = '读取失败（' + String((res && res.reason) || '路径不可访问') + '）；若在本地双击 file:// 打开，请点「选本地 JSON 更新」或运行 cli preview。';
         }
         render();
       });
 
+      const localFileInp = modalRoot.querySelector('#inpLocalManifestFile');
+      modalRoot.querySelector('[data-action="pick-local-manifest"]')?.addEventListener('click', function () {
+        if (localFileInp) localFileInp.click();
+      });
+      if (localFileInp) {
+        localFileInp.addEventListener('change', async function () {
+          const f = localFileInp.files && localFileInp.files[0];
+          if (!f) return;
+          try {
+            const text = await f.text();
+            const parsed = JSON.parse(text);
+            const res = applyManifestForAdapter(hw, adapter, parsed, { manifestUrl: './' + f.name, persist: true });
+            if (res && res.ok) {
+              rebuildGroups();
+              if (!presets[ui.charName]) ui.charName = (groups[0] && groups[0].names[0]) || Object.keys(presets)[0] || '';
+              ui.assetBase = res.assetBaseUrl || ui.assetBase;
+              ui.manifestUrl = './' + f.name;
+              ui.toast = '已从本地文件 ' + f.name + ' 更新成功！（版本：' + (res.version || 'local') + '）';
+            } else {
+              ui.toast = 'JSON 格式不合法：' + String((res && res.reason) || 'invalid');
+            }
+          } catch (err) {
+            ui.toast = '读取本地 JSON 失败：' + String((err && err.message) || err);
+          }
+          render();
+        });
+      }
+
       modalRoot.querySelector('[data-action="export-manifest"]')?.addEventListener('click', function () {
         try {
-          const obj = buildExportManifest(hw, adapter);
-          const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' });
+          const obj = localDraft ? localDraft : buildExportManifest(hw, adapter);
+          const blob = new Blob([JSON.stringify(obj, null, 2) + '\n'], { type: 'application/json;charset=utf-8' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
@@ -1033,7 +1311,7 @@ import {
 
   // 公开独立差分与设置插件 API（无需小剧场、无需舞台即可单独调用！）
   window.STGalgameWand = {
-    version: '1.3.0',
+    version: '1.3.1',
     mount: () => mountWandEntry(),
     open: (opts) => safeOpenSettingsModal(opts),
     close: () => {

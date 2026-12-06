@@ -1,5 +1,5 @@
 /**
- * TypeScript definitions for st-galgame-engine (v1.3.0)
+ * TypeScript definitions for st-galgame-engine (v1.3.1)
  * Covers both browser runtime globals (STGalgameEngine / STGalgameWand)
  * and Node.js ESM build helpers (src/build-shell.mjs).
  */

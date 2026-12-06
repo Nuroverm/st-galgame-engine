@@ -1,9 +1,9 @@
 # 6 套内置成品风格 & AI 快速换肤指南（含实时预览工作台）
 
-`st-galgame-engine@v1.3.0` 原生内置了 **6 套可直接拿来用的单文件风格模板** 与 **6 主题实时预览台**（每套成品主题均已内置 `ZONE B` 引擎排版与手机横竖屏防切头契约）：
-- **默认 HTML 骨架**：`dist/default-shell.html`（CDN：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/default-shell.html`）
+`st-galgame-engine@v1.3.1` 原生内置了 **6 套可直接拿来用的单文件风格模板** 与 **6 主题实时预览台**（每套成品主题均已内置 `ZONE B` 引擎排版与手机横竖屏防切头契约）：
+- **默认 HTML 骨架**：`dist/default-shell.html`（CDN：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.1/dist/default-shell.html`）
 - **实时多端 6 主题预览台**：`dist/preview-workbench.html`（支持 `?theme=<name>` 直达任意风格）
-- **6 套单文件直连风格 CSS**（CDN 前缀：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/themes/`）：
+- **6 套单文件直连风格 CSS**（CDN 前缀：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.1/dist/themes/`）：
 
 | 主题名 (`--theme`) | 风格定位 | 适用题材 | 独立成品文件 |
 | :--- | :--- | :--- | :--- |

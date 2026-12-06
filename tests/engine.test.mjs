@@ -13,6 +13,7 @@ import {
   buildSillyTavernRegexJson,
   readThemeCss,
 } from '../src/build-shell.mjs';
+import { setAssetLinkInManifest } from '../src/shared/manifest.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -104,7 +105,7 @@ test('3. 纯 Headless 模式实测（无需小剧场、无需对话框、零DOM�
   });
   vm.runInContext(coreCode, ctx);
   assert.ok(ctx.STGalgameEngine, '未暴露 window.STGalgameEngine');
-  assert.equal(ctx.STGalgameEngine.version, '1.3.0');
+  assert.equal(ctx.STGalgameEngine.version, '1.3.1');
   const parsed = ctx.STGalgameEngine.parser.parseScript(
     '阳光洒在海滩上。\n[L2D: 艾琳 | 左 | 进场]\n{艾琳(开心|跳一下)} 今天海风真舒服！'
   );
@@ -142,7 +143,7 @@ test('4. 独立 Wand 模式实测（不加载 engine-core，暴露 resolvePrevie
   const ctx = createHeadlessSandbox(adapter, { autoMount: false, wandSettings: true });
   vm.runInContext(wandCode, ctx);
   assert.ok(ctx.STGalgameWand, '未暴露 window.STGalgameWand');
-  assert.equal(ctx.STGalgameWand.version, '1.3.0');
+  assert.equal(ctx.STGalgameWand.version, '1.3.1');
   assert.equal(typeof ctx.STGalgameWand.open, 'function');
   assert.equal(typeof ctx.STGalgameWand.mount, 'function');
   assert.equal(typeof ctx.STGalgameWand.getConfig, 'function');
@@ -162,7 +163,7 @@ test('5. buildShellRegexHtml & buildSillyTavernRegexJson 护栏实测', async ()
   });
   assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
   assert.ok(shell.endsWith('</html>\n```'));
-  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.3.0/dist/engine-core.js'));
+  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.3.1/dist/engine-core.js'));
   assert.ok(shell.includes('"dialogueStream":false'));
   assert.ok(shell.includes('"dialogueBox":false'));
   assert.ok(shell.length < 6000, '瘦壳体积应极小');
@@ -272,7 +273,7 @@ test('8. CLI init + build + --regex-json 端到端实测', () => {
     assert.ok(fs.existsSync(previewOut), '未生成预览工作台 HTML');
     const regexObj = JSON.parse(fs.readFileSync(regexOut, 'utf8'));
     assert.equal(regexObj.markdownOnly, true);
-    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.3.0/dist/engine-core.js'));
+    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.3.1/dist/engine-core.js'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -740,4 +741,54 @@ test('15. 切后台 AudioContext 挂起恢复 + BroadcastChannel 跨楼层同步
   const hexToRgba = vm.runInNewContext('(' + fnMatch[0] + ')');
   assert.equal(hexToRgba('#000000', 80), 'rgba(0, 0, 0, 0.80)');
   assert.equal(hexToRgba('#001a33', 0), 'rgba(0, 26, 51, 0.00)');
+});
+
+test('16. 立绘预览界面改链写本地 JSON + 设置保存路径仅点击更新再拉取实测', async () => {
+  // 1) setAssetLinkInManifest 精准写入基础立绘 / 换装表情 / 头像槽位
+  const m = { schemaVersion: 1, characters: { 林海: { sprite: 'old.png', outfits: {} } } };
+  assert.equal(setAssetLinkInManifest(m, { charName: '林海', outfitKey: 'default', exprKey: 'breath', mediaMode: 'sprite', newUrl: 'sprites/new_calm.png' }), true);
+  assert.equal(m.characters['林海'].sprite, 'sprites/new_calm.png');
+  assert.equal(m.characters['林海'].emotionSprites.breath, 'sprites/new_calm.png');
+  assert.equal(setAssetLinkInManifest(m, { charName: '林海', outfitKey: '泳装', exprKey: 'happy', mediaMode: 'video', newUrl: 'dyn/swim_happy.webm' }), true);
+  assert.equal(m.characters['林海'].outfits['泳装'].emotionVideos.happy, 'dyn/swim_happy.webm');
+
+  // 2) engine-core 默认 autoSyncManifest=false：启动不自动静默拉取，只有手动调用 syncManifest（点击更新）才拉取
+  let fetchCount = 0;
+  let lastFetchUrl = '';
+  const adapter = {
+    id: 'manual-sync-test',
+    storageKey: 'manual_sync_cfg_v1',
+    assetManifestUrl: './assets-manifest.json',
+    defaultAssetBaseUrl: 'https://cdn.example.test/old',
+    presetCharacters: { 林海: { sprite: 'old.png' } }
+  };
+  const ctx = createHeadlessSandbox(adapter, { autoMount: true, dialogueStream: false });
+  ctx.fetch = async (url) => {
+    fetchCount++;
+    lastFetchUrl = String(url);
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => '' },
+      json: async () => ({
+        mediaBindingVersion: 'manual-v2',
+        assetBaseUrl: 'https://cdn.example.test/new',
+        characters: { 林海: { sprite: 'sprites/new_calm.png' } }
+      })
+    };
+  };
+  vm.runInContext(coreCode, ctx);
+  assert.equal(fetchCount, 0, '默认不得在启动时自动静默拉取 JSON，需等待用户点击更新');
+  const syncRes = await ctx.STGalgameEngine.assets.syncManifest();
+  assert.equal(syncRes.ok, true);
+  assert.equal(fetchCount, 1);
+  assert.ok(lastFetchUrl.startsWith('./assets-manifest.json?_st_m='), '相对 JSON 路径应支持防缓存拉取');
+  assert.equal(ctx.STGalgameEngine.assets.getAssetBase(), 'https://cdn.example.test/new');
+
+  // 3) wand-settings 立绘预览界面包含改链输入框与绑定本地 JSON 按钮，图床与缓存包含保存路径与点击更新分离按钮
+  assert.ok(wandCode.includes('inpDiffAssetUrl'), '立绘预览界面缺少链接编辑输入框');
+  assert.ok(wandCode.includes('apply-diff-link'), '立绘预览界面缺少实时写入本地 JSON 动作');
+  assert.ok(wandCode.includes('bind-local-json'), '缺少绑定本地 JSON 文件按钮');
+  assert.ok(wandCode.includes('save-manifest-url'), '设置页缺少「保存路径（暂不更新）」按钮');
+  assert.ok(wandCode.includes('pick-local-manifest'), '设置页缺少「选本地 JSON 更新」兜底按钮');
 });

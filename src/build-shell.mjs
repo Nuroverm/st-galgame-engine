@@ -14,7 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 export const DEFAULT_ENGINE_REPO = 'Nuroverm/st-galgame-engine';
-export const DEFAULT_ENGINE_REF = 'v1.3.0';
+export const DEFAULT_ENGINE_REF = 'v1.3.1';
 export const BUILT_IN_THEMES = ['default', 'cyberpunk', 'washi', 'retro-rpg', 'cinema', 'frosted-glass'];
 export const DEFAULT_CDN_HOSTS = [
   'testingcf.jsdelivr.net',

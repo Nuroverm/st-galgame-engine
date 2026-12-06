@@ -1,8 +1,8 @@
 # 图床链接接入 & 远程 `assets-manifest.json` 在线热更新指南
 
-在 `st-galgame-engine@v1.3.0+` 中，推荐采用**「引擎内核 × 角色卡瘦壳 × 云端 JSON 图床清单」三层彻底解耦架构**：
+在 `st-galgame-engine@v1.3.1+` 中，推荐采用**「引擎内核 × 角色卡瘦壳 × 云端 JSON 图床清单」三层彻底解耦架构**：
 
-1. **引擎内核**：锁定 `Nuroverm/st-galgame-engine@v1.3.0`（4 线 jsDelivr CDN 自动容灾）。
+1. **引擎内核**：锁定 `Nuroverm/st-galgame-engine@v1.3.1`（4 线 jsDelivr CDN 自动容灾）。
 2. **角色卡内 `adapter.js`**：只留轻量兜底配置 + 一行 **`assetManifestUrl`** 指向你的云端 `assets-manifest.json`。
 3. **云端可编辑 `assets-manifest.json`**：把所有图床域名、角色立绘、10 套表情、换装、动态 WebM 与场景背景路径全部放进这份独立 JSON。以后**换图床、修某张立绘白底、加新换装、加新角色，只需编辑云端 JSON 并递增 `mediaBindingVersion`，全部老玩家下次打开自动在线热更新，完全不用重新导入角色卡！**
 
@@ -58,8 +58,13 @@ window.__THEATER_ADAPTER__ = {
 
 ## 二、运行时热更新 API 与玩家端操作
 
-1. **自动后台热更新**：只要配置了 `assetManifestUrl`，引擎启动时会自动发送 `fetch(url + '?_st_m=' + Date.now(), { cache: 'no-store' })`（若填的是 jsDelivr 链接，会自动在 4 条镜像间容灾重试），拿到新清单后自动刷新立绘/换装/背景并触发 `manifestUpdated` 事件。
-2. **玩家端手动热更新 / 临时换源**：打开 **「差分 · 设置 → 图床基址与适配器」**，粘贴任意在线 `assets-manifest.json` 链接，点击 **「立即拉取 JSON 热更新」** 即可当场刷新预览与舞台。
+1. **立绘预览界面直接改链 + 实时写入本地 `assets-manifest.json`（推荐工作流）**：
+   - 在线打开 GitHub Pages 预览台或本地运行 `node bin/st-galgame-engine.mjs preview ./my-frontend`；
+   - 打开 **「差分 · 设置 → 角色差分鉴赏」（立绘预览界面）**，点击 **「绑定本地 JSON」** 选中本地 `assets-manifest.json`；
+   - 切换任意角色 / 形态 / 换装 / 表情 / 形式后，直接在预览框下方的 **「编辑当前链接」** 输入框修改链接，**预览立即更新且同步实时写入本地硬盘 JSON 文件**（此时不打断小剧场舞台）；
+2. **设置里填 JSON 路径 → 点击「点击更新」再同步生效**：
+   - 切到 **「图床与缓存」**，在 **「JSON 清单文件路径 / 网址」** 填入 `./assets-manifest.json` 或你的云端网址，点 **「保存路径（暂不更新）」**；
+   - 需要更新小剧场和所有楼层时，点 **「点击更新（拉取 JSON）」** 才会读取最新 JSON 并刷新舞台（`autoSyncManifest` 默认为 `false`，不会在页面加载时静默覆盖；如需自动拉取可在 `adapter.js` 显式设 `autoSyncManifest: true`）。
 3. **代码手动触发 API**：
    ```js
    // 主引擎 API

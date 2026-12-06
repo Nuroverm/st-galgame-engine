@@ -29,7 +29,7 @@ export const DEFAULT_ONLY_CHAR_FIELDS = [
   'offsetY',
 ];
 
-export const SCHEMA_CDN_URL = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/schemas/assets-manifest.schema.json';
+export const SCHEMA_CDN_URL = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.1/schemas/assets-manifest.schema.json';
 
 function deepClone(val) {
   return JSON.parse(JSON.stringify(val));
@@ -142,8 +142,9 @@ export async function fetchRemoteManifest(params) {
   for (const cand of urls) {
     try {
       let reqUrl = cand;
-      // When using ETag revalidation, keep URL stable so server/CDN can answer 304 Not Modified
-      if (!savedEtag && p.noCache !== false && /^https?:\/\//i.test(cand)) {
+      // When using ETag revalidation, keep URL stable so server/CDN can answer 304 Not Modified;
+      // support both https:// URLs and relative local paths (e.g. ./assets-manifest.json)
+      if (!savedEtag && p.noCache !== false && !/^file:/i.test(cand)) {
         reqUrl = cand + (cand.includes('?') ? '&' : '?') + '_st_m=' + Date.now();
       }
       const headers = {};
@@ -189,6 +190,59 @@ export async function fetchRemoteManifest(params) {
     }
   }
   return { ok: false, reason: lastReason };
+}
+
+export function setAssetLinkInManifest(manifest, opts) {
+  const o = opts || {};
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) return false;
+  const charName = String(o.charName || '').trim();
+  if (!charName) return false;
+  const formKey = o.formKey || '少年态';
+  const outfitKey = o.outfitKey || 'default';
+  const exprKey = o.exprKey || 'breath';
+  const mediaMode = o.mediaMode || 'sprite';
+  const newUrl = String(o.newUrl == null ? '' : o.newUrl).trim();
+
+  manifest.characters = manifest.characters || {};
+  if (!manifest.characters[charName] || typeof manifest.characters[charName] !== 'object') {
+    manifest.characters[charName] = {};
+  }
+  const ch = manifest.characters[charName];
+  const hasDual = Boolean(ch.outfits && (ch.outfits['成年态'] || ch.outfits['少年态']));
+
+  let target = ch;
+  if (!outfitKey || outfitKey === 'default') {
+    if (hasDual && formKey === '成年态') {
+      ch.outfits = ch.outfits || {};
+      ch.outfits['成年态'] = ch.outfits['成年态'] || {};
+      target = ch.outfits['成年态'];
+    } else if (hasDual && formKey === '少年态') {
+      ch.outfits = ch.outfits || {};
+      ch.outfits['少年态'] = ch.outfits['少年态'] || {};
+      target = ch.outfits['少年态'];
+    }
+  } else {
+    ch.outfits = ch.outfits || {};
+    const prefixed = (formKey === '成年态' ? '成年' : '少年') + outfitKey;
+    const keyToUse = ch.outfits[prefixed] ? prefixed : (hasDual && !ch.outfits[outfitKey] ? prefixed : outfitKey);
+    ch.outfits[keyToUse] = ch.outfits[keyToUse] || {};
+    target = ch.outfits[keyToUse];
+  }
+
+  if (mediaMode === 'video') {
+    target.emotionVideos = target.emotionVideos || {};
+    target.emotionVideos[exprKey] = newUrl;
+    if (exprKey === 'breath') target.dynamicVideo = newUrl;
+  } else if (mediaMode === 'avatar') {
+    target.emotionAvatars = target.emotionAvatars || {};
+    target.emotionAvatars[exprKey] = newUrl;
+    if (exprKey === 'breath') target.avatar = newUrl;
+  } else {
+    target.emotionSprites = target.emotionSprites || {};
+    target.emotionSprites[exprKey] = newUrl;
+    if (exprKey === 'breath') target.sprite = newUrl;
+  }
+  return true;
 }
 
 export function buildExportableManifest(adapter, cfg) {

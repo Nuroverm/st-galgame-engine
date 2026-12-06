@@ -200,7 +200,7 @@
 <script>
 (function () {
   const useCdn = /[?&]cdn=1/.test(location.search);
-  const cdnBase = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/';
+  const cdnBase = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.1/dist/';
   function load(rel, cb) {
     const s = document.createElement('script');
     s.src = useCdn ? (cdnBase + rel) : ('../../dist/' + rel);

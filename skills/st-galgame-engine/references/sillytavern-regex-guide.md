@@ -34,7 +34,7 @@ node bin/st-galgame-engine.mjs init ./my-card-frontend --preset full --theme was
 node bin/st-galgame-engine.mjs build \
   --adapter ./my-card-frontend/adapter.js \
   --theme washi \
-  --ref v1.3.0 \
+  --ref v1.3.1 \
   --out ./my-card-frontend/dist/theater-cdn-shell.html \
   --regex-json ./my-card-frontend/dist/regex-theater.json \
   --preview-out ./my-card-frontend/dist/preview.html
@@ -44,7 +44,7 @@ node bin/st-galgame-engine.mjs build \
   --adapter ./my-card-frontend/adapter.js \
   --html ./my-card-frontend/skin.html \
   --css ./my-card-frontend/skin.css \
-  --ref v1.3.0 \
+  --ref v1.3.1 \
   --out ./my-card-frontend/dist/theater-cdn-shell.html \
   --regex-json ./my-card-frontend/dist/regex-theater.json
 ```
@@ -62,7 +62,7 @@ import {
 const replaceHtml = await buildShellRegexHtml({
   mode: 'cdn', // 离线单机调试可改为 'inline'
   engineRepo: 'Nuroverm/st-galgame-engine',
-  engineRef: 'v1.3.0',
+  engineRef: 'v1.3.1',
   theme: 'cyberpunk', // 省略 htmlPath/cssPath 时可任选 6 套内置主题之一
   adapterPath: './frontend/adapter.js',
   cssPath: './frontend/skin.css',
@@ -108,8 +108,8 @@ window.__ST_GALGAME_CONFIG__ = {
 };
 </script>
 <!-- 6 套风格任选其一：default / cyberpunk / washi / retro-rpg / cinema / frosted-glass -->
-<link rel="stylesheet" href="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/themes/cyberpunk.css" />
+<link rel="stylesheet" href="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.1/dist/themes/cyberpunk.css" />
 <script src="./adapter.js"></script>
-<script src="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/engine-core.js"></script>
-<script src="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/wand-settings.js"></script>
+<script src="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.1/dist/engine-core.js"></script>
+<script src="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.1/dist/wand-settings.js"></script>
 ```

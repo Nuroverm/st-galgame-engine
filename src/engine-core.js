@@ -6,6 +6,7 @@ import {
   rewriteUrlHostIfSticky,
 } from './shared/cdn.js';
 import {
+  buildExportableManifest,
   fetchRemoteManifest,
   mergeManifestIntoState,
 } from './shared/manifest.js';
@@ -5470,7 +5471,7 @@ import { createPluginRegistry } from './core/plugins.js';
   }
 
   const publicApi = {
-    version: '1.3.0',
+    version: '1.3.1',
     adapterId: ADAPTER.id || 'generic',
     modules: MODULES,
     parser: {
@@ -5634,7 +5635,8 @@ import { createPluginRegistry } from './core/plugins.js';
       }
     } catch (_) {}
     try { initSyncBindings(); } catch (_) {}
-    if (ADAPTER.autoSyncManifest !== false && (userCfg.assetManifestUrl || ADAPTER.assetManifestUrl)) {
+    // 默认仅在设置面板点击「点击更新」时拉取 JSON 清单；仅当适配器显式设置 autoSyncManifest: true 时才启动自动拉取
+    if (ADAPTER.autoSyncManifest === true && (userCfg.assetManifestUrl || ADAPTER.assetManifestUrl)) {
       try { syncAssetManifest(undefined, { silent: true }).catch(() => {}); } catch (_) {}
     }
   }
@@ -5654,7 +5656,7 @@ import { createPluginRegistry } from './core/plugins.js';
             if (linkEl) linkEl.remove();
           } else {
             const expectedSuffix = '/themes/' + theme + '.css';
-            const safeCdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/themes/' + theme + '.css';
+            const safeCdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.1/dist/themes/' + theme + '.css';
             const rawUrl = String(data.themeUrl || '');
             const isSafeUrl = /^(?:file:|https?:)\/\//i.test(rawUrl) && rawUrl.endsWith(expectedSuffix);
             if (!linkEl) {
@@ -5688,12 +5690,22 @@ import { createPluginRegistry } from './core/plugins.js';
         } catch (_) {}
         return;
       }
+      if (data.type === 'st-galgame-wb-get-manifest') {
+        try {
+          window.parent.postMessage({
+            type: 'st-galgame-wb-current-manifest',
+            manifest: buildExportableManifest(ADAPTER, userCfg),
+            manifestUrl: String(userCfg.assetManifestUrl || (Array.isArray(ADAPTER.assetManifestUrl) ? ADAPTER.assetManifestUrl[0] : ADAPTER.assetManifestUrl) || ''),
+          }, '*');
+        } catch (_) {}
+        return;
+      }
       if (data.type === 'st-galgame-wb-manifest') {
         (async function () {
           let res;
           if (data.manifest && typeof data.manifest === 'object') {
             res = applyAssetManifest(data.manifest, { persist: false });
-          } else if (typeof data.url === 'string' && /^https?:\/\//i.test(data.url.trim())) {
+          } else if (typeof data.url === 'string' && data.url.trim() && !/^(?:javascript|data|vbscript):/i.test(data.url.trim())) {
             res = await syncAssetManifest(data.url.trim(), { persist: false, force: true });
           } else {
             res = { ok: false, reason: 'invalid-manifest-input' };
