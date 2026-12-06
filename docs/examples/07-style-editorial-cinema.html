@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>风格示例 07 · 日系宽银幕胶片电影风（单立绘复用）</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: #090807;
+    color: #f4efe6;
+    font-family: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  }
+
+  .cinema-app {
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: #090807;
+  }
+
+  /* 上下 2.35:1 电影遮幅黑边 */
+  .letterbox-top, .letterbox-bottom {
+    height: 11dvh;
+    min-height: 52px;
+    background: #090807;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 max(22px, env(safe-area-inset-left));
+    z-index: 30;
+  }
+  .film-meta {
+    font-size: 12px;
+    letter-spacing: .24em;
+    color: rgba(244, 239, 230, .58);
+    text-transform: uppercase;
+  }
+  .film-link {
+    color: rgba(244, 239, 230, .72);
+    text-decoration: none;
+    font-size: 12px;
+    letter-spacing: .12em;
+    border-bottom: 1px solid rgba(244, 239, 230, .28);
+    padding-bottom: 2px;
+  }
+
+  /* 宽银幕胶片画幅 */
+  .cinema-frame {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+    cursor: pointer;
+    border-top: 1px solid rgba(255, 240, 215, .12);
+    border-bottom: 1px solid rgba(255, 240, 215, .12);
+  }
+  .gal-stage-root { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  .gal-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    filter: sepia(.24) contrast(1.06) brightness(.88) saturate(.84);
+  }
+  /* 胶片暖光暗角 + 下方无框字幕柔和托底 */
+  .film-wash {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 22% 18%, rgba(255, 224, 170, .2), transparent 46%),
+      linear-gradient(180deg, rgba(12, 10, 8, .22) 0%, transparent 28%, transparent 56%, rgba(8, 7, 6, .84) 100%);
+  }
+
+  .gal-actors-layer { position: absolute; inset: 0; pointer-events: none; z-index: 8; }
+  .gal-sprites-host { position: relative; width: 100%; height: 100%; }
+  .gal-sprite-slot {
+    position: absolute;
+    bottom: -4%;
+    height: 98%;
+    transform-origin: center bottom;
+    transition: left .65s cubic-bezier(.22, 1, .36, 1), transform .65s cubic-bezier(.22, 1, .36, 1), opacity .45s ease;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .gal-sprite-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .gal-sprite-img {
+    max-width: none;
+    height: 100%;
+    width: auto;
+    object-fit: contain;
+    filter: sepia(.12) contrast(1.03) drop-shadow(0 18px 34px rgba(0, 0, 0, .52));
+  }
+
+  /* 右上角竖排杂志章节印章 */
+  .editorial-stamp {
+    position: absolute;
+    top: 22px;
+    right: 26px;
+    z-index: 20;
+    writing-mode: vertical-rl;
+    letter-spacing: .28em;
+    font-size: 13px;
+    color: rgba(250, 244, 232, .85);
+    padding: 12px 8px;
+    border-right: 1px solid rgba(250, 244, 232, .35);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, .65);
+  }
+  .editorial-seal {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 3px 4px;
+    border: 1px solid #c94732;
+    color: #e4634e;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+
+  /* 无框居中电影字幕（彻底告别传统对话框！） */
+  .cinema-subtitle {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    width: min(760px, 88vw);
+    z-index: 22;
+    text-align: center;
+    pointer-events: none;
+  }
+  .sub-speaker {
+    display: inline-block;
+    font-size: 12.5px;
+    letter-spacing: .28em;
+    color: #e7cca0;
+    margin-bottom: 8px;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, .85);
+  }
+  .sub-text {
+    font-size: clamp(16px, 2.2vw, 22px);
+    line-height: 1.75;
+    letter-spacing: .06em;
+    color: #faf6ee;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, .92), 0 0 2px rgba(0, 0, 0, .9);
+  }
+
+  /* 底部遮幅里的极简控制与进度线 */
+  .film-controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .film-btn {
+    background: transparent;
+    border: 1px solid rgba(244, 239, 230, .22);
+    color: rgba(244, 239, 230, .82);
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: .12em;
+    padding: 5px 12px;
+    cursor: pointer;
+    transition: border-color .2s, color .2s;
+  }
+  .film-btn:hover { border-color: #e7cca0; color: #fff; }
+  .film-track {
+    flex: 1;
+    max-width: 280px;
+    height: 2px;
+    background: rgba(244, 239, 230, .18);
+    margin: 0 18px;
+  }
+  .film-fill {
+    height: 100%;
+    width: 0%;
+    background: #e7cca0;
+    transition: width .4s ease;
+  }
+
+  @media (max-width: 680px) {
+    .letterbox-top, .letterbox-bottom { height: 9dvh; min-height: 46px; padding: 0 14px; }
+    .editorial-stamp { top: 14px; right: 14px; font-size: 11px; }
+    .film-track { display: none; }
+    .cinema-subtitle { bottom: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="cinema-app">
+  <div class="letterbox-top">
+    <span class="film-meta">35MM CINEMA EDITION · SINGLE SPRITE</span>
+    <a class="film-link" href="./index.html">返回全部风格</a>
+  </div>
+
+  <main class="cinema-frame" id="stageMount" title="轻点画面继续播放">
+    <div class="gal-stage-root" id="galStage" tabindex="0">
+      <div class="gal-bg"></div>
+      <div class="gal-actors-layer" id="galActorsLayer">
+        <div class="gal-sprites-host" id="galSpritesHost"></div>
+      </div>
+      <div class="film-wash"></div>
+    </div>
+
+    <div class="editorial-stamp">
+      第壹幕 · 夏末海港
+      <span class="editorial-seal">影</span>
+    </div>
+
+    <div class="cinema-subtitle">
+      <div class="sub-speaker" id="subSpeaker">——</div>
+      <div class="sub-text" id="subText">轻点银幕开始放映。</div>
+    </div>
+  </main>
+
+  <div class="letterbox-bottom">
+    <span class="film-meta" id="filmCounter">SCENE 01 / 05</span>
+    <div class="film-track"><div class="film-fill" id="filmFill"></div></div>
+    <div class="film-controls">
+      <button type="button" class="film-btn" id="btnPrev">上一镜</button>
+      <button type="button" class="film-btn" id="btnNext">下一镜</button>
+      <button type="button" class="film-btn" id="btnSound">声场：开</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  window.__ST_GALGAME_CONFIG__ = {
+    modules: {
+      autoMount: true,
+      dialogueStream: false,
+      stage: true,
+      dialogueBox: false,
+      wandSettings: false,
+      audio: true
+    }
+  };
+
+  window.__THEATER_ADAPTER__ = {
+    id: 'style-demo-cinema-v1',
+    storageKey: 'style_demo_cinema_cfg_v1',
+    prefKey: 'style_demo_cinema_prefs_v1',
+    soundKey: 'style_demo_cinema_sound_v1',
+    defaultAssetBaseUrl: '.',
+    defaultBackdropId: 'harbor_film',
+    defaultBackdrop: 'assets/demo-bg.jpg',
+    backdrops: [
+      { id: 'harbor_film', name: '夏末海港', file: 'assets/demo-bg.jpg', keywords: ['海港', '晚风'], atmosphere: 'sea' }
+    ],
+    presetCharacters: {
+      '林海': {
+        color: '#e7cca0',
+        heightCm: 178,
+        scale: 1.0,
+        spriteScale: 1.0,
+        sprite: 'assets/demo-actor.png'
+      }
+    }
+  };
+
+  const DEMO_SCRIPT = [
+    '夏末的阳光斜斜落进海港，浪潮声把时间拉得很慢。',
+    '[L2D: 林海|右|进场]',
+    '{林海(默认|右)}如果完全拿掉传统对话框，只留上下电影黑边和一行居中宋体字幕——',
+    '{林海(微笑|中|前倾)}同一套后端引擎和同一张立绘，就能瞬间变成一部安静的日系文艺电影。',
+    '{林海(闭眼|左)}前端风格永远不该被引擎写死；把逻辑留给引擎，把审美交回给创作者。'
+  ].join('\n');
+
+  function boot() {
+    const engine = window.STGalgameEngine;
+    engine.on('step', function (ev) {
+      const isDlg = ev.item.type === 'dialogue';
+      document.getElementById('subSpeaker').textContent = isDlg
+        ? '— ' + ev.item.speaker + ' —'
+        : '— 旁 白 —';
+      document.getElementById('subText').textContent = ev.item.text;
+      document.getElementById('filmCounter').textContent =
+        'SCENE ' + String(ev.index + 1).padStart(2, '0') + ' / ' + String(ev.total).padStart(2, '0');
+      document.getElementById('filmFill').style.width = ((ev.index + 1) / ev.total * 100) + '%';
+    });
+
+    engine.stage.loadScript(DEMO_SCRIPT, { renderStream: false, preload: false });
+    engine.stage.mountInto(document.getElementById('stageMount'), { startIndex: 0, dialogueBox: false, skipPreload: true });
+
+    const nextFn = () => {
+      const s = engine.stage.getState();
+      if (s.index >= s.total - 1) engine.stage.showLine(0);
+      else engine.stage.next();
+    };
+    document.getElementById('stageMount').onclick = nextFn;
+    document.getElementById('btnNext').onclick = nextFn;
+    document.getElementById('btnPrev').onclick = () => engine.stage.prev();
+
+    const sfxBtn = document.getElementById('btnSound');
+    const syncSfx = () => { sfxBtn.textContent = engine.audio.isMuted() ? '声场：静' : '声场：开'; };
+    syncSfx();
+    sfxBtn.onclick = () => { engine.audio.toggleMute('harbor_film', false); syncSfx(); };
+  }
+
+  const cdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.0/dist/engine-core.js';
+  const s = document.createElement('script');
+  s.src = /[?&]cdn=1/.test(location.search) ? cdn : '../../dist/engine-core.js';
+  s.onload = boot;
+  s.onerror = () => { const fb = document.createElement('script'); fb.src = cdn; fb.onload = boot; document.body.appendChild(fb); };
+  document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>

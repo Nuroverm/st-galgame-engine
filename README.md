@@ -109,10 +109,16 @@ st-galgame-engine/
 ├─ docs/
 │  ├─ ADAPTER-AND-API.md           # 完整接口适配手册与最小 DOM/CSS 契约
 │  └─ examples/
+│     ├─ index.html                # 一键预览 8 套实例的画廊导航页
+│     ├─ assets/                   # 单立绘复用示例素材（仅 1 张立绘 + 1 张背景）
 │     ├─ 01-full-theater-and-stage.html
 │     ├─ 02-stage-only-custom-dialog.html
 │     ├─ 03-wardrobe-diff-only.html
-│     └─ 04-headless-parser-and-audio.html
+│     ├─ 04-headless-parser-and-audio.html
+│     ├─ 05-style-cyberpunk-hud.html        # 单立绘换肤：赛博霓虹战术终端
+│     ├─ 06-style-retro-rpg-crt.html        # 单立绘换肤：90s 复古 CRT 蓝框 RPG
+│     ├─ 07-style-editorial-cinema.html     # 单立绘换肤：日系 35mm 宽银幕胶片电影
+│     └─ 08-style-frosted-mobile-card.html  # 单立绘换肤：极简磨砂玻璃竖屏手游
 ├─ tests/
 │  └─ engine.test.mjs              # 零依赖 Node 内置自动化测试（npm test）
 ├─ CHANGELOG.md

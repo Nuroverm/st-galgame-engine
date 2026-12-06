@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>风格示例 05 · 赛博霓虹战术终端（单立绘复用）</title>
+<style>
+  :root {
+    --cyan: #00f0ff;
+    --pink: #ff2a7f;
+    --bg: #050811;
+    --panel: rgba(7, 14, 28, 0.84);
+    --line: rgba(0, 240, 255, 0.34);
+    --ink: #e8f7ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "JetBrains Mono", "Cascadia Mono", Consolas, "PingFang SC", sans-serif;
+  }
+
+  .hud-app {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* 顶部赛博状态条 */
+  .hud-topbar {
+    position: relative;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: max(10px, env(safe-area-inset-top)) 18px 10px;
+    background: linear-gradient(180deg, rgba(4, 9, 20, .94), rgba(4, 9, 20, .55));
+    border-bottom: 1px solid var(--line);
+  }
+  .hud-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--cyan);
+  }
+  .hud-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--pink);
+    box-shadow: 0 0 12px var(--pink);
+    animation: pulse 1.6s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+
+  .hud-controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .hud-btn {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    background: rgba(0, 240, 255, .08);
+    border: 1px solid var(--line);
+    color: var(--cyan);
+    font-family: inherit;
+    font-size: 11.5px;
+    letter-spacing: .06em;
+    cursor: pointer;
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    transition: background .18s, color .18s, transform .15s;
+  }
+  .hud-btn:hover { background: rgba(0, 240, 255, .22); color: #fff; }
+  .hud-btn.active { background: var(--pink); border-color: var(--pink); color: #fff; }
+  .hud-btn.back-link { text-decoration: none; display: inline-flex; align-items: center; color: #b7d7ec; }
+
+  /* 核心舞台区（复用同一张背景与同一张立绘，仅靠 CSS 滤镜彻底变身赛博夜景！） */
+  .stage-shell {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+  }
+  .gal-stage-root { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  .gal-bg {
+    position: absolute;
+    inset: -12px;
+    background-size: cover;
+    background-position: center;
+    filter: hue-rotate(178deg) saturate(1.65) brightness(.44) contrast(1.28);
+    transform: scale(1.03);
+  }
+  .cyber-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    background:
+      linear-gradient(rgba(0, 240, 255, .06) 1px, transparent 1px) 0 0 / 44px 44px,
+      linear-gradient(90deg, rgba(0, 240, 255, .06) 1px, transparent 1px) 0 0 / 44px 44px,
+      radial-gradient(circle at 50% 45%, transparent 30%, rgba(4, 6, 18, .82) 100%);
+  }
+  .gal-actors-layer { position: absolute; inset: 0; bottom: 0; pointer-events: none; z-index: 6; }
+  .gal-sprites-host { position: relative; width: 100%; height: 100%; }
+  .gal-sprite-slot {
+    position: absolute;
+    bottom: 0;
+    height: 92%;
+    transform-origin: center bottom;
+    transition: left .45s cubic-bezier(.22, 1, .36, 1), transform .45s cubic-bezier(.22, 1, .36, 1), filter .3s ease;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .gal-sprite-slot.is-dim { filter: brightness(.58) saturate(.75); }
+  .gal-sprite-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .gal-sprite-img {
+    max-width: none;
+    height: 100%;
+    width: auto;
+    object-fit: contain;
+    filter: contrast(1.06) saturate(1.08) drop-shadow(-6px 0 18px rgba(0, 240, 255, .42)) drop-shadow(6px 0 18px rgba(255, 42, 127, .35));
+  }
+
+  /* 右侧实时信号日志（宿主前端自绘） */
+  .telemetry-rail {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    width: 248px;
+    z-index: 15;
+    padding: 12px 14px;
+    background: rgba(5, 11, 24, .74);
+    border: 1px solid rgba(0, 240, 255, .28);
+    border-right: 3px solid var(--pink);
+    backdrop-filter: blur(8px);
+    font-size: 11px;
+    line-height: 1.55;
+  }
+  .rail-title {
+    color: var(--pink);
+    font-weight: 700;
+    letter-spacing: .12em;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .rail-log {
+    max-height: 145px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: #9ec8e6;
+  }
+  .rail-item { border-left: 2px solid rgba(0,240,255,.35); padding-left: 8px; }
+  .rail-item b { color: var(--cyan); }
+
+  /* 底部斜切战术对话舱（100% 由 STGalgameEngine.on('step') 驱动） */
+  .cyber-dock {
+    position: absolute;
+    left: max(20px, env(safe-area-inset-left));
+    right: max(20px, env(safe-area-inset-right));
+    bottom: max(18px, env(safe-area-inset-bottom));
+    z-index: 25;
+    max-width: 960px;
+    margin: 0 auto;
+    cursor: pointer;
+  }
+  .cyber-tag-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: -1px;
+  }
+  .cyber-speaker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 18px 6px 14px;
+    background: var(--cyan);
+    color: #031018;
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: .1em;
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%);
+  }
+  .cyber-emo {
+    padding: 4px 10px;
+    font-size: 11px;
+    color: var(--pink);
+    border: 1px solid rgba(255, 42, 127, .55);
+    background: rgba(255, 42, 127, .12);
+    letter-spacing: .08em;
+  }
+  .cyber-card {
+    position: relative;
+    padding: 18px 22px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--cyan);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, .55), inset 0 0 28px rgba(0, 240, 255, .06);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
+  }
+  .cyber-line {
+    font-size: 16px;
+    line-height: 1.72;
+    min-height: 54px;
+    color: #f0faff;
+    text-shadow: 0 0 10px rgba(0, 240, 255, .2);
+  }
+  .cyber-footer {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-top: 1px dashed rgba(0, 240, 255, .24);
+    padding-top: 10px;
+    font-size: 11.5px;
+    color: #7eb8d6;
+  }
+  .cyber-progress-bar {
+    flex: 1;
+    height: 4px;
+    background: rgba(0, 240, 255, .14);
+    overflow: hidden;
+  }
+  .cyber-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--cyan), var(--pink));
+    transition: width .25s ease;
+  }
+
+  @media (max-width: 768px) {
+    .telemetry-rail { display: none; }
+    .gal-actors-layer { top: auto; bottom: 18dvh; height: 74dvh; }
+    .cyber-line { font-size: 14px; min-height: 44px; }
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    .telemetry-rail { display: none; }
+    .gal-actors-layer { top: auto; bottom: 0; height: 94%; }
+    .gal-sprite-slot { bottom: 0; height: 86%; }
+    .cyber-card { padding: 10px 14px; }
+    .cyber-line { font-size: 13px; min-height: 24px; }
+  }
+</style>
+</head>
+<body>
+<div class="hud-app">
+  <header class="hud-topbar">
+    <div class="hud-brand">
+      <span class="hud-dot"></span>
+      <span>NET // SECTOR-09 · SINGLE-SPRITE CYBER HUD</span>
+    </div>
+    <div class="hud-controls">
+      <a class="hud-btn back-link" href="./index.html">← 全部风格</a>
+      <button type="button" class="hud-btn" id="btnPrev">◀ PREV</button>
+      <button type="button" class="hud-btn active" id="btnNext">NEXT ▶</button>
+      <button type="button" class="hud-btn" id="btnDrv3">2.5D: ON</button>
+      <button type="button" class="hud-btn" id="btnSound">SFX: ON</button>
+    </div>
+  </header>
+
+  <main class="stage-shell" id="stageMount">
+    <div class="gal-stage-root" id="galStage" tabindex="0">
+      <div class="gal-bg"></div>
+      <div class="cyber-grid"></div>
+      <div class="gal-actors-layer" id="galActorsLayer">
+        <div class="gal-sprites-host" id="galSpritesHost"></div>
+      </div>
+    </div>
+
+    <aside class="telemetry-rail">
+      <div class="rail-title">
+        <span>SIGNAL LOG</span>
+        <span id="railCoord">POS: CENTER</span>
+      </div>
+      <div class="rail-log" id="railLog"></div>
+    </aside>
+
+    <section class="cyber-dock" id="cyberDock" title="点击推进下一句">
+      <div class="cyber-tag-row">
+        <div class="cyber-speaker" id="cyberSpeaker">SYSTEM</div>
+        <div class="cyber-emo" id="cyberEmo">STANDBY</div>
+      </div>
+      <div class="cyber-card">
+        <div class="cyber-line" id="cyberLine">正在连接 st-galgame-engine 核心链路…</div>
+        <div class="cyber-footer">
+          <span id="cyberStep">01 / 06</span>
+          <div class="cyber-progress-bar"><div class="cyber-progress-fill" id="cyberFill"></div></div>
+          <span>CLICK OR SPACE ▸</span>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  // 仅启用舞台与音效模块，完全关闭小剧场、内置对话框和设置弹窗
+  window.__ST_GALGAME_CONFIG__ = {
+    modules: {
+      autoMount: true,
+      dialogueStream: false,
+      stage: true,
+      dialogueBox: false,
+      wandSettings: false,
+      audio: true
+    }
+  };
+
+  // 全程仅复用 1 张静态透明立绘（assets/demo-actor.png）与 1 张背景（assets/demo-bg.jpg）
+  window.__THEATER_ADAPTER__ = {
+    id: 'style-demo-cyberpunk-v1',
+    storageKey: 'style_demo_cyber_cfg_v1',
+    prefKey: 'style_demo_cyber_prefs_v1',
+    soundKey: 'style_demo_cyber_sound_v1',
+    defaultAssetBaseUrl: '.',
+    defaultBackdropId: 'sector09',
+    defaultBackdrop: 'assets/demo-bg.jpg',
+    backdrops: [
+      { id: 'sector09', name: '第九港区 · 霓虹防波堤', file: 'assets/demo-bg.jpg', keywords: ['港区', '防波堤', '信号'], atmosphere: 'sea' }
+    ],
+    presetCharacters: {
+      '林海': {
+        color: '#00f0ff',
+        heightCm: 178,
+        scale: 1.0,
+        spriteScale: 1.0,
+        sprite: 'assets/demo-actor.png'
+      }
+    }
+  };
+
+  const DEMO_SCRIPT = [
+    '雨雾穿透第九港区的霓虹光栅，远程战术终端完成同步。',
+    '[L2D: 林海|中|进场]',
+    '{林海(严肃|中)}接入确认。你现在看到的是一套完全重写的赛博战术终端前端——没有任何一行引擎源码被修改。',
+    '{林海(得意|左|前倾)}而且全屏从头到尾只用了 1 张单立绘 PNG 和 1 张复用背景，靠 CSS 色彩映射与光效就切成了赛博夜景。',
+    '{林海(开心|右|跳一下)}站位左移、右移、前倾、跳一下和 2.5D 纸片质感，全由后端 st-galgame-engine 自动驱动！',
+    '{林海(默认|中)}点左上角“全部风格”，看看同一张立绘还能秒变哪些完全不同的视觉风格。'
+  ].join('\n');
+
+  function boot() {
+    const engine = window.STGalgameEngine;
+    const railLog = document.getElementById('railLog');
+    const seen = new Set();
+
+    engine.on('step', function (ev) {
+      const isDlg = ev.item.type === 'dialogue';
+      const speaker = isDlg ? ev.item.speaker : 'NARRATION // LOG';
+      const emo = isDlg ? (ev.item.emotion || 'CALM').toUpperCase() : 'SCENE FEED';
+      document.getElementById('cyberSpeaker').textContent = speaker;
+      document.getElementById('cyberEmo').textContent = emo;
+      document.getElementById('cyberLine').textContent = ev.item.text;
+      document.getElementById('cyberStep').textContent =
+        String(ev.index + 1).padStart(2, '0') + ' / ' + String(ev.total).padStart(2, '0');
+      document.getElementById('cyberFill').style.width = ((ev.index + 1) / ev.total * 100) + '%';
+
+      const st = ev.stageState && ev.stageState.actors && ev.stageState.actors['林海'];
+      document.getElementById('railCoord').textContent = 'POS: ' + String((st && st.slot) || 'OFFSTAGE').toUpperCase();
+
+      if (!seen.has(ev.index)) {
+        seen.add(ev.index);
+        const row = document.createElement('div');
+        row.className = 'rail-item';
+        row.innerHTML = '<b>[' + String(ev.index + 1).padStart(2, '0') + '] ' + speaker + '</b> ' + ev.item.text.slice(0, 26) + (ev.item.text.length > 26 ? '…' : '');
+        railLog.appendChild(row);
+        railLog.scrollTop = railLog.scrollHeight;
+      }
+      if (!engine.audio.isMuted()) engine.audio.playTypeTick(speaker);
+    });
+
+    engine.stage.loadScript(DEMO_SCRIPT, { renderStream: false, preload: false });
+    engine.stage.mountInto(document.getElementById('stageMount'), { startIndex: 0, dialogueBox: false, skipPreload: true });
+
+    const nextFn = () => {
+      const s = engine.stage.getState();
+      if (s.index >= s.total - 1) engine.stage.showLine(0);
+      else engine.stage.next();
+    };
+    document.getElementById('btnNext').onclick = nextFn;
+    document.getElementById('cyberDock').onclick = nextFn;
+    document.getElementById('btnPrev').onclick = () => engine.stage.prev();
+
+    const drvBtn = document.getElementById('btnDrv3');
+    const syncDrv = () => {
+      const on = engine.prefs.getDrv3Mode();
+      drvBtn.textContent = on ? '2.5D: ON' : '2.5D: OFF';
+      drvBtn.classList.toggle('active', on);
+    };
+    syncDrv();
+    drvBtn.onclick = () => { engine.prefs.setDrv3Mode(!engine.prefs.getDrv3Mode()); syncDrv(); };
+
+    const sfxBtn = document.getElementById('btnSound');
+    const syncSfx = () => {
+      const muted = engine.audio.isMuted();
+      sfxBtn.textContent = muted ? 'SFX: MUTE' : 'SFX: ON';
+      sfxBtn.classList.toggle('active', !muted);
+    };
+    syncSfx();
+    sfxBtn.onclick = () => { engine.audio.toggleMute(); syncSfx(); };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowRight') { e.preventDefault(); nextFn(); }
+      if (e.code === 'ArrowLeft') { e.preventDefault(); engine.stage.prev(); }
+    });
+  }
+
+  const cdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.0/dist/engine-core.js';
+  const s = document.createElement('script');
+  s.src = /[?&]cdn=1/.test(location.search) ? cdn : '../../dist/engine-core.js';
+  s.onload = boot;
+  s.onerror = () => { const fb = document.createElement('script'); fb.src = cdn; fb.onload = boot; document.body.appendChild(fb); };
+  document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>

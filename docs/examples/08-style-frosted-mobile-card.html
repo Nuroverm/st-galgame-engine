@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>风格示例 08 · 极简磨砂玻璃竖屏手游风（单立绘复用）</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100dvh;
+    background: linear-gradient(145deg, #dce9f7 0%, #eef2f8 48%, #f8ede3 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    color: #1c2430;
+  }
+
+  /* 桌面居中展示 9:16 竖屏手机卡，真手机端自动满屏 */
+  .phone-stage {
+    position: relative;
+    width: min(414px, 100%);
+    height: min(812px, 94dvh);
+    border-radius: 34px;
+    overflow: hidden;
+    background: #b9d4ee;
+    box-shadow: 0 28px 70px rgba(32, 54, 88, .22), 0 0 0 8px rgba(255, 255, 255, .72);
+  }
+
+  .gal-stage-root { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  .gal-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    filter: brightness(1.06) saturate(1.12);
+  }
+  .aura-glow {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, .26), transparent 60%);
+  }
+
+  .gal-actors-layer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 18%;
+    height: 76%;
+    pointer-events: none;
+    z-index: 8;
+  }
+  .gal-sprites-host { position: relative; width: 100%; height: 100%; }
+  .gal-sprite-slot {
+    position: absolute;
+    bottom: 0;
+    height: 100%;
+    transform-origin: center bottom;
+    transition: left .48s cubic-bezier(.22, 1, .36, 1), transform .48s cubic-bezier(.22, 1, .36, 1);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .gal-sprite-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .gal-sprite-img {
+    max-width: none;
+    height: 100%;
+    width: auto;
+    object-fit: contain;
+    filter: drop-shadow(0 18px 28px rgba(24, 46, 78, .28));
+  }
+
+  /* 顶部悬浮毛玻璃胶囊栏 */
+  .glass-top {
+    position: absolute;
+    top: max(16px, env(safe-area-inset-top));
+    left: 16px;
+    right: 16px;
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .glass-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .64);
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, .82);
+    box-shadow: 0 6px 18px rgba(30, 52, 82, .12);
+    font-size: 12px;
+    font-weight: 600;
+    color: #20324a;
+    text-decoration: none;
+  }
+
+  /* 底部悬浮毛玻璃对话卡片（直接复用单张立绘的头部作圆形头像！） */
+  .glass-dock {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    z-index: 26;
+    border-radius: 24px;
+    padding: 16px 16px 14px;
+    background: rgba(255, 255, 255, .74);
+    backdrop-filter: blur(24px) saturate(190%);
+    -webkit-backdrop-filter: blur(24px) saturate(190%);
+    border: 1px solid rgba(255, 255, 255, .88);
+    box-shadow: 0 14px 36px rgba(20, 42, 74, .2);
+    cursor: pointer;
+  }
+  .glass-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .glass-avatar {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid #fff;
+    background: linear-gradient(135deg, #d7e7f8, #eef5fc);
+    box-shadow: 0 4px 12px rgba(28, 52, 86, .16);
+  }
+  .glass-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 6%;
+    transform: scale(1.75);
+    transform-origin: 50% 10%;
+    display: block;
+  }
+  .glass-name-col { flex: 1; min-width: 0; }
+  .glass-name { font-size: 15px; font-weight: 700; color: #17273c; }
+  .glass-sub { font-size: 11.5px; color: #526a87; margin-top: 2px; }
+  .glass-emo {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(43, 108, 176, .12);
+    color: #215790;
+  }
+
+  .glass-line {
+    font-size: 14.5px;
+    line-height: 1.68;
+    color: #1c2838;
+    min-height: 50px;
+  }
+
+  .glass-actions {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .glass-btn {
+    flex: 1;
+    min-height: 36px;
+    border-radius: 12px;
+    border: 1px solid rgba(33, 87, 144, .16);
+    background: rgba(255, 255, 255, .75);
+    color: #20324a;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .glass-btn.primary {
+    flex: 1.6;
+    background: linear-gradient(135deg, #2b6cb0, #3b82f6);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(43, 108, 176, .3);
+  }
+
+  @media (max-width: 480px) {
+    body { padding: 0; }
+    .phone-stage { width: 100vw; height: 100dvh; border-radius: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="phone-stage" id="stageMount">
+  <div class="gal-stage-root" id="galStage" tabindex="0">
+    <div class="gal-bg"></div>
+    <div class="aura-glow"></div>
+    <div class="gal-actors-layer" id="galActorsLayer">
+      <div class="gal-sprites-host" id="galSpritesHost"></div>
+    </div>
+  </div>
+
+  <div class="glass-top">
+    <a class="glass-pill" href="./index.html">← 全部风格</a>
+    <span class="glass-pill" id="glassStep">1 / 5 · 竖屏模式</span>
+  </div>
+
+  <div class="glass-dock" id="glassDock">
+    <div class="glass-head">
+      <div class="glass-avatar" id="glassAvatar"><img src="assets/demo-actor.png" alt="林海" /></div>
+      <div class="glass-name-col">
+        <div class="glass-name" id="glassName">林海</div>
+        <div class="glass-sub">单立绘复用 · 磨砂玻璃手游 UI</div>
+      </div>
+      <span class="glass-emo" id="glassEmo">默认</span>
+    </div>
+    <div class="glass-line" id="glassLine">正在加载竖屏互动剧场…</div>
+    <div class="glass-actions">
+      <button type="button" class="glass-btn" id="btnPrev">上一句</button>
+      <button type="button" class="glass-btn" id="btnDrv3">2.5D开</button>
+      <button type="button" class="glass-btn primary" id="btnNext">继续对话</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  window.__ST_GALGAME_CONFIG__ = {
+    modules: {
+      autoMount: true,
+      dialogueStream: false,
+      stage: true,
+      dialogueBox: false,
+      wandSettings: false,
+      audio: true
+    }
+  };
+
+  window.__THEATER_ADAPTER__ = {
+    id: 'style-demo-frosted-mobile-v1',
+    storageKey: 'style_demo_glass_cfg_v1',
+    prefKey: 'style_demo_glass_prefs_v1',
+    soundKey: 'style_demo_glass_sound_v1',
+    defaultAssetBaseUrl: '.',
+    defaultBackdropId: 'sunny_pier',
+    defaultBackdrop: 'assets/demo-bg.jpg',
+    backdrops: [
+      { id: 'sunny_pier', name: '晴空海港', file: 'assets/demo-bg.jpg', keywords: ['海港', '阳光'], atmosphere: 'sea' }
+    ],
+    presetCharacters: {
+      '林海': {
+        color: '#2b6cb0',
+        heightCm: 176,
+        scale: 1.0,
+        spriteScale: 1.0,
+        sprite: 'assets/demo-actor.png'
+      }
+    }
+  };
+
+  const DEMO_SCRIPT = [
+    '晴朗的午后海风扑面而来，竖屏单手就能轻松翻阅剧情。',
+    '[L2D: 林海|中|进场]',
+    '{林海(开心|中|跳一下)}看，这套竖屏手游磨砂玻璃皮肤，连左下角圆形头像都是直接用同一张立绘裁出来的！',
+    '{林海(微笑|中|前倾)}你完全不需要为每种风格重做引擎——只要换掉 HTML 和 CSS，就能从赛博终端秒变清新竖屏手游。',
+    '{林海(得意|中)}点左上角“全部风格”可以一次性对比所有 4 种皮肤和 4 种模块拆分模式。'
+  ].join('\n');
+
+  function boot() {
+    const engine = window.STGalgameEngine;
+    engine.on('step', function (ev) {
+      const isDlg = ev.item.type === 'dialogue';
+      document.getElementById('glassName').textContent = isDlg ? ev.item.speaker : '旁白';
+      document.getElementById('glassEmo').textContent = isDlg ? (ev.item.emotion || '默认') : '叙事';
+      document.getElementById('glassLine').textContent = ev.item.text;
+      document.getElementById('glassStep').textContent = (ev.index + 1) + ' / ' + ev.total + ' · 竖屏模式';
+      document.getElementById('glassAvatar').style.display = isDlg ? '' : 'none';
+    });
+
+    engine.stage.loadScript(DEMO_SCRIPT, { renderStream: false, preload: false });
+    engine.stage.mountInto(document.getElementById('stageMount'), { startIndex: 0, dialogueBox: false, skipPreload: true });
+
+    const nextFn = () => {
+      const s = engine.stage.getState();
+      if (s.index >= s.total - 1) engine.stage.showLine(0);
+      else engine.stage.next();
+    };
+    document.getElementById('btnNext').onclick = (e) => { e.stopPropagation(); nextFn(); };
+    document.getElementById('glassDock').onclick = nextFn;
+    document.getElementById('btnPrev').onclick = (e) => { e.stopPropagation(); engine.stage.prev(); };
+
+    const drvBtn = document.getElementById('btnDrv3');
+    const syncDrv = () => { drvBtn.textContent = engine.prefs.getDrv3Mode() ? '2.5D开' : '2.5D关'; };
+    syncDrv();
+    drvBtn.onclick = (e) => { e.stopPropagation(); engine.prefs.setDrv3Mode(!engine.prefs.getDrv3Mode()); syncDrv(); };
+  }
+
+  const cdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.0/dist/engine-core.js';
+  const s = document.createElement('script');
+  s.src = /[?&]cdn=1/.test(location.search) ? cdn : '../../dist/engine-core.js';
+  s.onload = boot;
+  s.onerror = () => { const fb = document.createElement('script'); fb.src = cdn; fb.onload = boot; document.body.appendChild(fb); };
+  document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>st-galgame-engine 示例画廊 · 一套后端内核 × 多种前端风格与按需拆模块</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px 20px 56px;
+    background: #0e131f;
+    color: #ecf2ff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  }
+  .container { max-width: 1080px; margin: 0 auto; }
+  .hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+    padding: 24px 28px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #162138, #121828);
+    border: 1px solid #28395e;
+    margin-bottom: 28px;
+  }
+  .hero h1 { margin: 0 0 8px; font-size: 24px; }
+  .hero p { margin: 0; color: #a7b8d8; line-height: 1.65; max-width: 680px; font-size: 14px; }
+  .hero-preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .05);
+    border: 1px solid rgba(255, 255, 255, .1);
+    font-size: 12px;
+    color: #c2d4f4;
+  }
+  .hero-preview img {
+    height: 64px;
+    width: auto;
+    border-radius: 8px;
+    background: rgba(255,255,255,.08);
+    padding: 4px;
+  }
+
+  h2 { font-size: 16px; margin: 28px 0 14px; color: #90b8ff; letter-spacing: .04em; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 18px;
+    border-radius: 16px;
+    background: #141c2e;
+    border: 1px solid #253454;
+    text-decoration: none;
+    color: inherit;
+    transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    border-color: #5b8def;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, .38);
+  }
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+    letter-spacing: .04em;
+  }
+  .t-cyber { background: rgba(0, 240, 255, .14); color: #00f0ff; }
+  .t-retro { background: rgba(255, 232, 133, .16); color: #ffe885; }
+  .t-film  { background: rgba(231, 204, 160, .18); color: #e7cca0; }
+  .t-glass { background: rgba(96, 165, 250, .18); color: #7cc0ff; }
+  .t-arch  { background: rgba(167, 139, 250, .16); color: #c4b5fd; }
+
+  .card h3 { margin: 0 0 8px; font-size: 16px; color: #fff; }
+  .card p { margin: 0 0 14px; font-size: 13px; line-height: 1.6; color: #9eb0d0; }
+  .open-link { font-size: 12.5px; font-weight: 700; color: #7cb0ff; }
+</style>
+</head>
+<body>
+<div class="container">
+  <section class="hero">
+    <div>
+      <h1>st-galgame-engine · 前端风格与模块拆分示例画廊</h1>
+      <p>
+        下面 4 套视觉风格实例<strong>复用完全相同的 1 张立绘 + 1 张背景 + 同一份 <code>engine-core.js</code> 内核</strong>，
+        仅通过重写前端 HTML/CSS 并订阅 <code>STGalgameEngine.on('step')</code>，即可呈现截然不同的视觉体验。
+      </p>
+    </div>
+    <div class="hero-preview">
+      <img src="./assets/demo-actor.png" alt="唯一复用立绘" />
+      <div>
+        <strong>单立绘复用演示</strong><br />
+        仅 1 张立绘 PNG<br />
+        驱动 4 套不同风格皮肤
+      </div>
+    </div>
+  </section>
+
+  <h2>一、单立绘多风格换肤实例（同一引擎 × 同一张立绘）</h2>
+  <div class="grid">
+    <a class="card" href="./05-style-cyberpunk-hud.html">
+      <div>
+        <span class="tag t-cyber">CYBER HUD</span>
+        <h3>05 · 赛博霓虹战术终端</h3>
+        <p>暗黑网格 + 青红霓虹光效 + 右侧信号日志 + 斜切机甲对话舱，零引擎内置对话框。</p>
+      </div>
+      <span class="open-link">打开预览 →</span>
+    </a>
+    <a class="card" href="./06-style-retro-rpg-crt.html">
+      <div>
+        <span class="tag t-retro">90s JRPG</span>
+        <h3>06 · 复古 CRT 像素蓝框风</h3>
+        <p>扫描线电视机外框 + 经典深蓝双线对话窗口 + 右侧 RPG 指令菜单与闪烁箭头。</p>
+      </div>
+      <span class="open-link">打开预览 →</span>
+    </a>
+    <a class="card" href="./07-style-editorial-cinema.html">
+      <div>
+        <span class="tag t-film">35MM CINEMA</span>
+        <h3>07 · 日系宽银幕胶片风</h3>
+        <p>2.35:1 上下电影黑边 + 暖色胶片质感 + 竖排杂志印章 + 居中无框电影字幕。</p>
+      </div>
+      <span class="open-link">打开预览 →</span>
+    </a>
+    <a class="card" href="./08-style-frosted-mobile-card.html">
+      <div>
+        <span class="tag t-glass">MOBILE GLASS</span>
+        <h3>08 · 极简磨砂玻璃竖屏手游</h3>
+        <p>9:16 竖屏卡片 + 悬浮毛玻璃气泡 + 单立绘头部自动裁圆头像 + 单手拇指操作栏。</p>
+      </div>
+      <span class="open-link">打开预览 →</span>
+    </a>
+  </div>
+
+  <h2>二、按需拆模块架构实例（想要哪块就接哪块）</h2>
+  <div class="grid">
+    <a class="card" href="./01-full-theater-and-stage.html">
+      <div>
+        <span class="tag t-arch">FULL STACK</span>
+        <h3>01 · 完整满血版</h3>
+        <p>楼层小剧场 + 全屏 2.5D/Live2D 舞台 + 独立差分换装设置弹窗。</p>
+      </div>
+      <span class="open-link">打开预览 →</span>
+    </a>
+    <a class="card" href="./02-stage-only-custom-dialog.html">
+      <div>
+        <span class="tag t-arch">STAGE ONLY</span>
+        <h3>02 · 不要小剧场 & 不要内置对话框</h3>
+        <p>只保留背景与立绘舞台，通过 <code>on('step')</code> 驱动你自己的前端对话框。</p>
+      </div>
+      <span class="open-link">打开预览 →</span>
+    </a>
+    <a class="card" href="./03-wardrobe-diff-only.html">
+      <div>
+        <span class="tag t-arch">WAND ONLY</span>
+        <h3>03 · 只要独立差分换装面板</h3>
+        <p>连 <code>engine-core.js</code> 都不用加载，只引入 <code>wand-settings.js</code>。</p>
+      </div>
+      <span class="open-link">打开预览 →</span>
+    </a>
+    <a class="card" href="./04-headless-parser-and-audio.html">
+      <div>
+        <span class="tag t-arch">HEADLESS</span>
+        <h3>04 · 纯 Headless 工具库</h3>
+        <p>零舞台 DOM，只调用剧本解析器、资产映射、缓存与 WebAudio 合成音效。</p>
+      </div>
+      <span class="open-link">打开预览 →</span>
+    </a>
+  </div>
+</div>
+</body>
+</html>

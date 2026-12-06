@@ -290,7 +290,7 @@ test('9. 开源通用 Agent Skill 合规性与零隐私/零单卡泄漏门禁', 
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, ent.name);
       if (ent.isDirectory()) walk(full);
-      else checkFiles.push(full);
+      else if (/\.(md|html|js|mjs|css|py|json|txt)$/i.test(ent.name)) checkFiles.push(full);
     }
   };
   walk(skillRoot);

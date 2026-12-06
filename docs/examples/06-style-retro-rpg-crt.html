@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>风格示例 06 · 复古 90s JRPG 像素终端风（单立绘复用）</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100dvh;
+    background: radial-gradient(circle at 50% 30%, #1d2238 0%, #0b0d17 100%);
+    color: #f3f6ff;
+    font-family: "Courier New", "SimSun", "NSimSun", monospace;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+  }
+
+  /* 复古 CRT 电视外框 */
+  .crt-cabinet {
+    width: min(920px, 100%);
+    background: #171a29;
+    border: 4px solid #353c5c;
+    border-radius: 18px;
+    padding: 14px;
+    box-shadow: 0 22px 60px rgba(0, 0, 0, .65), inset 0 0 0 2px #090b12;
+  }
+  .crt-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: #9fb0e8;
+    letter-spacing: .08em;
+  }
+  .crt-header a {
+    color: #ffe37d;
+    text-decoration: none;
+    border: 1px solid #6b76a8;
+    padding: 3px 9px;
+    background: #202642;
+  }
+
+  .crt-screen {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    min-height: 460px;
+    border: 4px solid #090b14;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #0d1633;
+  }
+  /* CRT 扫描线叠层 */
+  .crt-scanlines {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    pointer-events: none;
+    background:
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, .18) 0px, rgba(0, 0, 0, .18) 1px, transparent 1px, transparent 3px),
+      radial-gradient(ellipse at center, transparent 58%, rgba(0, 0, 0, .48) 100%);
+  }
+
+  /* 舞台与单立绘 */
+  .gal-stage-root { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  .gal-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    filter: contrast(1.16) saturate(.92) sepia(.16) brightness(.88);
+  }
+  .gal-actors-layer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 132px;
+    pointer-events: none;
+    z-index: 8;
+  }
+  .gal-sprites-host { position: relative; width: 100%; height: 100%; }
+  .gal-sprite-slot {
+    position: absolute;
+    bottom: 0;
+    height: 92%;
+    transform-origin: center bottom;
+    transition: left .36s steps(8, end), transform .36s ease;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .gal-sprite-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .gal-sprite-img {
+    max-width: none;
+    height: 100%;
+    width: auto;
+    object-fit: contain;
+    filter: drop-shadow(0 6px 0 rgba(9, 14, 34, .65));
+  }
+
+  /* 顶部像素风地名牌 */
+  .rpg-loc-box {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 25;
+    padding: 6px 12px;
+    background: linear-gradient(180deg, #1b3688, #0e1d52);
+    border: 3px solid #f4f7ff;
+    box-shadow: 0 0 0 3px #090e20;
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffe885;
+  }
+
+  /* 底部经典双栏 JRPG 蓝框（左对话 + 右指令菜单） */
+  .rpg-bottom-row {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: 1fr 168px;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .rpg-win {
+    background: linear-gradient(180deg, rgba(24, 52, 138, .96), rgba(11, 24, 72, .98));
+    border: 3px solid #f6f8ff;
+    box-shadow: inset 0 0 0 2px #4264c4, 0 0 0 3px #090d1f;
+    padding: 12px 16px;
+  }
+  .rpg-dialog {
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 124px;
+  }
+  .rpg-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffe885;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .rpg-text {
+    font-size: 15px;
+    line-height: 1.72;
+    color: #ffffff;
+    text-shadow: 2px 2px 0 #071033;
+  }
+  .rpg-caret {
+    text-align: right;
+    color: #ffe885;
+    font-size: 13px;
+    animation: blink .85s steps(2, start) infinite;
+  }
+  @keyframes blink { to { visibility: hidden; } }
+
+  .rpg-cmd-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    justify-content: center;
+  }
+  .rpg-cmd {
+    width: 100%;
+    text-align: left;
+    padding: 5px 8px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: #eef3ff;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-shadow: 2px 2px 0 #071033;
+  }
+  .rpg-cmd:hover, .rpg-cmd.primary {
+    background: rgba(255, 232, 133, .16);
+    border-color: #ffe885;
+    color: #ffe885;
+  }
+
+  @media (max-width: 720px) {
+    .crt-cabinet { padding: 8px; border-radius: 12px; }
+    .crt-screen { aspect-ratio: auto; height: 82dvh; min-height: 420px; }
+    .rpg-bottom-row { grid-template-columns: 1fr; gap: 8px; }
+    .rpg-cmd-list { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; }
+    .rpg-cmd { width: auto; white-space: nowrap; }
+    .gal-actors-layer { bottom: 185px; }
+  }
+</style>
+</head>
+<body>
+<div class="crt-cabinet">
+  <div class="crt-header">
+    <span>STAGE-98 RETRO ENGINE // SINGLE SPRITE DEMO</span>
+    <a href="./index.html">← 返回风格画廊</a>
+  </div>
+  <div class="crt-screen" id="stageMount">
+    <div class="gal-stage-root" id="galStage" tabindex="0">
+      <div class="gal-bg"></div>
+      <div class="gal-actors-layer" id="galActorsLayer">
+        <div class="gal-sprites-host" id="galSpritesHost"></div>
+      </div>
+    </div>
+
+    <div class="rpg-loc-box" id="rpgLoc">海港码头 · LV.01</div>
+
+    <div class="rpg-bottom-row">
+      <div class="rpg-win rpg-dialog" id="rpgDialog" title="点击继续">
+        <div>
+          <div class="rpg-name">
+            <span id="rpgName">【旁白】</span>
+            <span id="rpgStep">01/05</span>
+          </div>
+          <div class="rpg-text" id="rpgText">正在初始化复古终端…</div>
+        </div>
+        <div class="rpg-caret">▼</div>
+      </div>
+
+      <div class="rpg-win rpg-cmd-list">
+        <button type="button" class="rpg-cmd primary" id="cmdNext">▶ 继续对话</button>
+        <button type="button" class="rpg-cmd" id="cmdPrev">◀ 上一句</button>
+        <button type="button" class="rpg-cmd" id="cmdDrv3">✦ 2.5D:开</button>
+        <button type="button" class="rpg-cmd" id="cmdSfx">♪ 音效:开</button>
+      </div>
+    </div>
+    <div class="crt-scanlines"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  window.__ST_GALGAME_CONFIG__ = {
+    modules: {
+      autoMount: true,
+      dialogueStream: false,
+      stage: true,
+      dialogueBox: false,
+      wandSettings: false,
+      audio: true
+    }
+  };
+
+  window.__THEATER_ADAPTER__ = {
+    id: 'style-demo-retro-rpg-v1',
+    storageKey: 'style_demo_retro_cfg_v1',
+    prefKey: 'style_demo_retro_prefs_v1',
+    soundKey: 'style_demo_retro_sound_v1',
+    defaultAssetBaseUrl: '.',
+    defaultBackdropId: 'port',
+    defaultBackdrop: 'assets/demo-bg.jpg',
+    backdrops: [
+      { id: 'port', name: '海港码头 · 1996', file: 'assets/demo-bg.jpg', keywords: ['海港', '码头'], atmosphere: 'sea' }
+    ],
+    presetCharacters: {
+      '林海': {
+        color: '#ffe885',
+        heightCm: 176,
+        scale: 1.0,
+        spriteScale: 1.0,
+        sprite: 'assets/demo-actor.png'
+      }
+    }
+  };
+
+  const DEMO_SCRIPT = [
+    '咸湿的海风吹过 1996 年的海港码头，冒险从这里开始。',
+    '[L2D: 林海|中|进场]',
+    '{林海(开心|中|跳一下)}哟！把同一张立绘塞进 90 年代经典蓝框 RPG 里，竟然毫无违和感吧？',
+    '{林海(认真|左)}右边那个指令菜单完全是你自己写的 HTML，点一下就直接调用 STGalgameEngine.stage.next() 和 prefs 接口。',
+    '{林海(得意|右|前倾)}甚至连“跳一下 / 震动 / 站位步进”都是原引擎现成送的，零手写状态机！'
+  ].join('\n');
+
+  function boot() {
+    const engine = window.STGalgameEngine;
+    engine.on('step', function (ev) {
+      const isDlg = ev.item.type === 'dialogue';
+      document.getElementById('rpgName').textContent = isDlg
+        ? '【' + ev.item.speaker + ' · ' + (ev.item.emotion || '默认') + '】'
+        : '【旁白】';
+      document.getElementById('rpgText').textContent = ev.item.text;
+      document.getElementById('rpgStep').textContent =
+        String(ev.index + 1).padStart(2, '0') + '/' + String(ev.total).padStart(2, '0');
+      if (ev.backdrop && ev.backdrop.name) {
+        document.getElementById('rpgLoc').textContent = ev.backdrop.name;
+      }
+      if (!engine.audio.isMuted()) engine.audio.playTypeTick(ev.item.speaker || 'narr');
+    });
+
+    engine.stage.loadScript(DEMO_SCRIPT, { renderStream: false, preload: false });
+    engine.stage.mountInto(document.getElementById('stageMount'), { startIndex: 0, dialogueBox: false, skipPreload: true });
+
+    const nextFn = () => {
+      const s = engine.stage.getState();
+      if (s.index >= s.total - 1) engine.stage.showLine(0);
+      else engine.stage.next();
+    };
+    document.getElementById('cmdNext').onclick = nextFn;
+    document.getElementById('rpgDialog').onclick = nextFn;
+    document.getElementById('cmdPrev').onclick = () => engine.stage.prev();
+
+    const drvBtn = document.getElementById('cmdDrv3');
+    const syncDrv = () => { drvBtn.textContent = engine.prefs.getDrv3Mode() ? '✦ 2.5D:开' : '✦ 2.5D:关'; };
+    syncDrv();
+    drvBtn.onclick = () => { engine.prefs.setDrv3Mode(!engine.prefs.getDrv3Mode()); syncDrv(); };
+
+    const sfxBtn = document.getElementById('cmdSfx');
+    const syncSfx = () => { sfxBtn.textContent = engine.audio.isMuted() ? '♪ 音效:关' : '♪ 音效:开'; };
+    syncSfx();
+    sfxBtn.onclick = () => { engine.audio.toggleMute(); syncSfx(); };
+  }
+
+  const cdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.0/dist/engine-core.js';
+  const s = document.createElement('script');
+  s.src = /[?&]cdn=1/.test(location.search) ? cdn : '../../dist/engine-core.js';
+  s.onload = boot;
+  s.onerror = () => { const fb = document.createElement('script'); fb.src = cdn; fb.onload = boot; document.body.appendChild(fb); };
+  document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>
