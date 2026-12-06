@@ -98,7 +98,7 @@ test('3. 纯 Headless 模式实测（无需小剧场、无需对话框、零DOM�
   });
   vm.runInContext(coreCode, ctx);
   assert.ok(ctx.STGalgameEngine, '未暴露 window.STGalgameEngine');
-  assert.equal(ctx.STGalgameEngine.version, '1.1.0');
+  assert.equal(ctx.STGalgameEngine.version, '1.1.1');
   const parsed = ctx.STGalgameEngine.parser.parseScript(
     '阳光洒在海滩上。\n[L2D: 艾琳 | 左 | 进场]\n{艾琳(开心|跳一下)} 今天海风真舒服！'
   );
@@ -136,7 +136,7 @@ test('4. 独立 Wand 模式实测（不加载 engine-core，暴露 resolvePrevie
   const ctx = createHeadlessSandbox(adapter, { autoMount: false, wandSettings: true });
   vm.runInContext(wandCode, ctx);
   assert.ok(ctx.STGalgameWand, '未暴露 window.STGalgameWand');
-  assert.equal(ctx.STGalgameWand.version, '1.1.0');
+  assert.equal(ctx.STGalgameWand.version, '1.1.1');
   assert.equal(typeof ctx.STGalgameWand.open, 'function');
   assert.equal(typeof ctx.STGalgameWand.mount, 'function');
   assert.equal(typeof ctx.STGalgameWand.getConfig, 'function');
@@ -156,7 +156,7 @@ test('5. buildShellRegexHtml & buildSillyTavernRegexJson 护栏实测', async ()
   });
   assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
   assert.ok(shell.endsWith('</html>\n```'));
-  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.1.0/dist/engine-core.js'));
+  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.1.1/dist/engine-core.js'));
   assert.ok(shell.includes('"dialogueStream":false'));
   assert.ok(shell.includes('"dialogueBox":false'));
   assert.ok(shell.length < 6000, '瘦壳体积应极小');
@@ -236,21 +236,24 @@ test('8. CLI init + build + --regex-json 端到端实测', () => {
     assert.ok(fs.existsSync(path.join(tmpDir, 'adapter.js')));
     assert.ok(fs.existsSync(path.join(tmpDir, 'skin.html')));
     assert.ok(fs.existsSync(path.join(tmpDir, 'skin.css')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'preview.html')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'preview-stage.html')));
     assert.ok(fs.existsSync(path.join(tmpDir, 'worldbook-theater-rules.md')));
 
     const shellOut = path.join(tmpDir, 'dist', 'shell.html');
     const streamOut = path.join(tmpDir, 'dist', 'streaming.html');
     const regexOut = path.join(tmpDir, 'dist', 'regex.json');
+    const previewOut = path.join(tmpDir, 'dist', 'preview-built.html');
+    // 故意省略 --html 与 --css，实测原生默认模板零手写直出 + 预览工作台生成！
     execFileSync(
       process.execPath,
       [
         cli, 'build',
         '--adapter', path.join(tmpDir, 'adapter.js'),
-        '--html', path.join(tmpDir, 'skin.html'),
-        '--css', path.join(tmpDir, 'skin.css'),
         '--out', shellOut,
         '--streaming-out', streamOut,
         '--regex-json', regexOut,
+        '--preview-out', previewOut,
         '--skip-cdn-check',
       ],
       { stdio: 'pipe' }
@@ -258,9 +261,11 @@ test('8. CLI init + build + --regex-json 端到端实测', () => {
     const shell = fs.readFileSync(shellOut, 'utf8').trim();
     assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
     assert.ok(shell.endsWith('</html>\n```'));
+    assert.ok(shell.includes('ZONE A — AI RESTYLE & THEME TOKENS'), '未自动注入原生默认模板 CSS');
+    assert.ok(fs.existsSync(previewOut), '未生成预览工作台 HTML');
     const regexObj = JSON.parse(fs.readFileSync(regexOut, 'utf8'));
     assert.equal(regexObj.markdownOnly, true);
-    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.1.0/dist/engine-core.js'));
+    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.1.1/dist/engine-core.js'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

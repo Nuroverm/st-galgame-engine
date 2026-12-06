@@ -1,7 +1,7 @@
 # `st-galgame-engine`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Release](https://img.shields.io/badge/release-v1.1.0-2b5f8f.svg)](./CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.1.1-2b5f8f.svg)](./CHANGELOG.md)
 [![Zero Runtime Deps](https://img.shields.io/badge/runtime%20deps-0-3a7d5c.svg)](#目录结构)
 [![Agent Skill Included](https://img.shields.io/badge/Agent%20Skill-skills%2Fst--galgame--engine-c97a2b.svg)](#一分钟安装通用-agent-skill给所有-ai-编程助手用)
 
@@ -47,14 +47,18 @@ npx skills add Nuroverm/st-galgame-engine
 
 ## 快速引入（固定不可变 Tag，4 线 jsDelivr 容灾）
 
-生产环境请始终锁定不可变 Tag（如 **`@v1.1.0`**），避免上游更新意外影响旧卡：
+生产环境请始终锁定不可变 Tag（如 **`@v1.1.1`**），避免上游更新意外影响旧卡：
 
-- **引擎主内核**（~230 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.0/dist/engine-core.js`
+- **引擎主内核**（~231 KB）：
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/engine-core.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
-- **独立差分鉴赏 & 换装设置插件**（~49 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.0/dist/wand-settings.js`
+- **独立差分鉴赏 & 换装设置插件**（~50 KB）：
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/wand-settings.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
+- **官方原生默认前端模板 & 实时预览台（v1.1.1 新增，开箱即用 / 支持 AI 按 Token 秒换肤）**：
+  - 默认样式：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/default-theme.css`
+  - 默认骨架：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/default-shell.html`
+  - 实时预览台：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/preview-workbench.html`
 
 > **按需裁减示例**：
 > - **只要差分换装面板（不要小剧场、不要舞台）**：仅引入 `dist/wand-settings.js`，直接调用 `STGalgameWand.open()`。
@@ -66,22 +70,26 @@ npx skills add Nuroverm/st-galgame-engine
 ## 零依赖 CLI 快速脚手架与构建
 
 ```bash
-# 1. 初始化前端脚手架（preset 可选：full | stage-only | wand-only | headless）
+# 1. 初始化前端工作区（自动带原生默认模板 + 实时多端预览台 preview.html）
 node bin/st-galgame-engine.mjs init ./my-frontend --preset full
 
-# 2. 编译为单层 ```html``` SillyTavern 正则瘦壳（自动执行 CDN HTTP 200 与 4 道语法护栏）
-#    同时可选导出可直接导入 SillyTavern 正则面板的 JSON 文件
+# 2A. 懒人零手写模式：不传 --html/--css，直接使用官方原生默认模板编译 + 生成预览台与正则 JSON
+node bin/st-galgame-engine.mjs build \
+  --adapter ./my-frontend/adapter.js \
+  --ref v1.1.1 \
+  --out ./my-frontend/dist/theater-cdn-shell.html \
+  --regex-json ./my-frontend/dist/regex-theater.json \
+  --preview-out ./my-frontend/dist/preview.html
+
+# 2B. 自定义/AI 换肤模式：改完 skin.css 的 ZONE A 变量后传入编译
 node bin/st-galgame-engine.mjs build \
   --adapter ./my-frontend/adapter.js \
   --html ./my-frontend/skin.html \
   --css ./my-frontend/skin.css \
-  --ref v1.1.0 \
+  --ref v1.1.1 \
   --out ./my-frontend/dist/theater-cdn-shell.html \
   --streaming-out ./my-frontend/dist/theater-streaming.html \
   --regex-json ./my-frontend/dist/regex-theater.json
-
-# 3. 推送图床前做立绘/WebM 全量透明通道与全身边界体检（可选输出 FILL_METRICS）
-python skills/st-galgame-engine/scripts/audit-assets.py /path/to/your-assets --emit-metrics metrics.json
 ```
 
 ---
@@ -100,6 +108,9 @@ st-galgame-engine/
 ├─ dist/
 │  ├─ engine-core.js               # CDN 生产产物
 │  ├─ wand-settings.js             # CDN 生产产物
+│  ├─ default-shell.html           # 官方原生默认前端 HTML 模板（开箱即用）
+│  ├─ default-theme.css            # 官方原生令牌化 CSS（ZONE A 自由换肤 / ZONE B 安全契约）
+│  ├─ preview-workbench.html       # 桌面 / 手机竖屏 / 矮横屏 / Token 一键换肤实时预览台
 │  └─ streaming-template.html      # SillyTavern 流式防炸屏过渡模板
 ├─ skills/
 │  └─ st-galgame-engine/           # 通用开源 Agent Skill（支持 npx skills add 一键安装）
@@ -118,7 +129,8 @@ st-galgame-engine/
 │     ├─ 05-style-cyberpunk-hud.html        # 单立绘换肤：赛博霓虹战术终端
 │     ├─ 06-style-retro-rpg-crt.html        # 单立绘换肤：90s 复古 CRT 蓝框 RPG
 │     ├─ 07-style-editorial-cinema.html     # 单立绘换肤：日系 35mm 宽银幕胶片电影
-│     └─ 08-style-frosted-mobile-card.html  # 单立绘换肤：极简磨砂玻璃竖屏手游
+│     ├─ 08-style-frosted-mobile-card.html  # 单立绘换肤：极简磨砂玻璃竖屏手游
+│     └─ 09-native-default-template.html    # 官方原生默认模板演示（零手写 CSS）
 ├─ tests/
 │  └─ engine.test.mjs              # 零依赖 Node 内置自动化测试（npm test）
 ├─ CHANGELOG.md

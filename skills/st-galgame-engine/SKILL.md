@@ -1,20 +1,20 @@
 ---
 name: st-galgame-engine
 description: >-
-  Integrate, customize, build, or troubleshoot the modular frontend/backend-separated
+  Integrate, restyle, preview, build, or troubleshoot the modular frontend/backend-separated
   SillyTavern & Web Galgame / 2.5D DRV3 / Live2D / 10-expression diff runtime engine
-  (Nuroverm/st-galgame-engine). Use whenever a user wants to add a Galgame stage,
-  inline theater dialogue stream, dynamic WebM <-> static PNG sprite switching,
-  standalone wardrobe/expression diff viewer, headless script parser/audio engine,
-  mobile portrait/landscape stage CSS, SillyTavern <Theater> regex/worldbook rules,
-  or pre-publish RGBA/WebM asset QC for any rolecard or web frontend.
+  (Nuroverm/st-galgame-engine@v1.1.1). Use whenever a user wants to add a Galgame stage,
+  rapidly restyle the native built-in frontend template into another visual style with live
+  desktop/mobile preview, build inline theater dialogue streams, standalone wardrobe/expression
+  diff viewers, headless script parser/audio frontends, mobile portrait/landscape stage CSS,
+  SillyTavern <Theater> regex/worldbook rules, or pre-publish RGBA/WebM asset QC.
 ---
 
-# `st-galgame-engine` Universal Integration Skill
+# `st-galgame-engine` Universal Integration & Rapid Restyling Skill
 
-Use this skill to integrate the open-source runtime engine **`Nuroverm/st-galgame-engine`** (recommended immutable tag: **`v1.1.0`**) into any SillyTavern rolecard or standalone Web frontend.
+Use this skill to integrate or restyle the open-source runtime engine **`Nuroverm/st-galgame-engine`** (recommended immutable tag: **`v1.1.1`**) for any SillyTavern rolecard or standalone Web frontend.
 
-Core architecture rule: **never copy or fork `engine-core.js` / `wand-settings.js` into card projects.** Keep runtime logic on the shared CDN engine; keep each project's visuals in its own skin (`HTML`/`CSS`) and data in `adapter.js`. Pick only the modules the user actually wants.
+Core architecture rule: **never copy or fork `engine-core.js` / `wand-settings.js` into card projects.** Keep runtime logic on the shared CDN engine; use the **native built-in frontend template** (`dist/default-shell.html` + `dist/default-theme.css`) out of the box OR rapidly restyle its CSS tokens (`ZONE A`) with live verification in **`preview.html`**.
 
 ---
 
@@ -22,40 +22,43 @@ Core architecture rule: **never copy or fork `engine-core.js` / `wand-settings.j
 
 Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to enable only what the project needs:
 
-| Goal | Scripts to Load (4-mirror jsDelivr) | `modules` Config | Minimum DOM Required |
+| Goal | Scripts to Load (4-mirror jsDelivr) | `modules` Config | Frontend Template Needed |
 | :--- | :--- | :--- | :--- |
-| **Full Theater + 2.5D/Live2D Stage + Wardrobe Diff** | `dist/engine-core.js` + `dist/wand-settings.js` | All `true` (default) | See [minimal-skin-starter.html](./references/minimal-skin-starter.html) |
-| **Stage-Only (No Inline Theater, No Built-in Dialog Box)** | `dist/engine-core.js` only | `{ dialogueStream: false, dialogueBox: false, wandSettings: false }` | `#galStage` + `.gal-bg` + `#galSpritesHost` (optional `#galL2dCanvas`); listen to `STGalgameEngine.on('step', ...)` to render custom Vue/React/HTML UI |
+| **Native Zero-Code Full Theater + Stage + Wardrobe** | `dist/engine-core.js` + `dist/wand-settings.js` | All `true` (default) | Built-in `dist/default-shell.html` + `dist/default-theme.css` (omit `--html`/`--css` on `build`!) |
+| **Rapidly Restyled Custom Theme (with Live Preview)** | `dist/engine-core.js` (+ optional `wand-settings.js`) | Full or Stage-Only | Run `init` → edit `ZONE A` tokens in `skin.css` → inspect in `preview.html` (Desktop / 390×844 / 667×375) |
+| **Stage-Only (No Inline Theater, No Built-in Dialog Box)** | `dist/engine-core.js` only | `{ dialogueStream: false, dialogueBox: false, wandSettings: false }` | `#galStage` + `.gal-bg` + `#galSpritesHost`; render your own Vue/React/HTML UI via `STGalgameEngine.on('step', ...)` |
 | **Standalone Wardrobe / Expression Diff Viewer Only** | `dist/wand-settings.js` only | `{ wandSettings: true }` | **Zero DOM required**; call `STGalgameWand.open()` or `STGalgameWand.resolvePreview(...)` |
 | **Pure Headless Library (Parser / Assets / Cache / Audio)** | `dist/engine-core.js` only | `{ autoMount: false }` | **Zero DOM required**; call `STGalgameEngine.parser`, `.assets`, `.audio`, `.prefs` |
 
 ### Production CDN URLs (Pin an Immutable Tag — Never `@main`)
-- Primary host: `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.0/dist/`
+- Primary host: `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/`
+  - `engine-core.js`, `wand-settings.js`, `default-theme.css`, `default-shell.html`, `preview-workbench.html`
 - Fallback mirrors (in order): `fastly.jsdelivr.net`, `gcore.jsdelivr.net`, `cdn.jsdelivr.net`
-- Full API reference & 4 runnable examples live in the repo: `https://github.com/Nuroverm/st-galgame-engine` (`docs/ADAPTER-AND-API.md` & `docs/examples/01..04`).
+- Repo & 9 live examples (including 4 single-sprite style showcases + live preview workbench): `https://github.com/Nuroverm/st-galgame-engine` (`docs/ADAPTER-AND-API.md`, `docs/examples/index.html`).
 
 ---
 
-## 2. Standard Integration Workflow
+## 2. Fast AI Restyling & Integration Workflow
 
-1. **Confirm the target mode** (Full / Stage-Only Custom UI / Wardrobe-Only / Headless) and hosting setup (SillyTavern regex vs standalone Web page).
+1. **Scaffold with built-in native template + live preview workbench**:
+   ```bash
+   node bin/st-galgame-engine.mjs init ./my-frontend --preset full
+   ```
+   Generates `adapter.js`, `skin.html`, `skin.css` (tokenized `ZONE A` + protected `ZONE B`), `preview.html` (Desktop / 390×844 Portrait / 667×375 Landscape / Day-Night / Token Preset switcher), `preview-stage.html`, and `worldbook-theater-rules.md`.
 2. **Author `adapter.js`** from [adapter-template.js](./references/adapter-template.js):
-   - Assign **globally unique persistence keys** per project (`storageKey`, `globalVarKey`, `syncEvent`, `prefKey`, `soundKey`, `cacheName`, `idbName`) to prevent cross-card storage collisions.
+   - Assign **globally unique persistence keys** per project (`storageKey`, `globalVarKey`, `syncEvent`, `prefKey`, `soundKey`, `cacheName`, `idbName`).
    - Pin `defaultAssetBaseUrl` to an immutable commit SHA or release tag (never `@main`).
    - Bump `mediaBindingVersion` whenever asset paths change so stale `localStorage` entries auto-refresh without wiping user scale/position/theme tweaks.
-   - Measure vertical opaque fill ratios `(sf, vf)` and compute `spriteScale` / `videoScale` instead of raw `heightCm / 180`.
-3. **Run pre-publish Asset QC** before shipping any sprite/WebM asset repo:
-   - Run [audit-assets.py](./scripts/audit-assets.py) on the local asset repo (`python scripts/audit-assets.py /path/to/assets --emit-metrics`).
-   - Fix any white-background RGB PNGs, headshot-cropped WebMs, or missing `alpha_mode=1` streams before committing.
-4. **Author or trim the Frontend Skin**:
-   - Start from [minimal-skin-starter.html](./references/minimal-skin-starter.html) and [mobile-skin-starter.css](./references/mobile-skin-starter.css) (or delete unneeded DOM blocks per the Mode table above).
-   - Never omit the `.gal-sprite-slot` positioning rules or the mobile landscape `top: auto; bottom: 0` reset (see Red Lines below).
-5. **Compile & Gate for SillyTavern** (if targeting SillyTavern):
-   - Follow [sillytavern-regex-guide.md](./references/sillytavern-regex-guide.md) to compile with `build-shell.mjs` or `npx st-galgame-engine build` (enforces CDN HTTP 200 zero-404 gate, `$` placeholder check, `</script>` check, HTML-entity-decoded `vm.Script` syntax check, and single ```` ```html ```` fence check).
-   - Add `<Theater>` author rules from [worldbook-theater-rules.md](./references/worldbook-theater-rules.md) to the card's Worldbook.
-6. **Verify in a Real Browser**:
-   - Test desktop viewport, mobile portrait (`390x844`), and mobile short landscape (`667x375`).
-   - Verify dynamic WebM <-> static PNG toggle, 0 console errors, 0 broken asset URLs, and stale-cache auto-upgrade.
+   - Measure vertical opaque fill ratios `(sf, vf)` via `audit-assets.py --emit-metrics` and compute `spriteScale` / `videoScale`.
+3. **Rapidly restyle the frontend** following [theme-restyle-guide.md](./references/theme-restyle-guide.md):
+   - Edit ONLY `ZONE A` (`:root` tokens: fonts, colors, border-radius, blur, `--st-bg-filter`, `--st-sprite-shadow`) and visual accents; OR turn off `dialogueBox: false` for a completely custom HUD.
+   - **Never break `ZONE B`** (engine layout + mobile anti-head-clipping + single-row scroll toolbar).
+   - Open `preview.html` in a browser to inspect Desktop, Mobile Portrait (`390×844`), Mobile Landscape (`667×375`), and Day/Night phase BEFORE shipping.
+4. **Run pre-publish Asset QC** (when managing sprite/WebM asset repos):
+   - Run `python scripts/audit-assets.py /path/to/assets --emit-metrics metrics.json` ([audit-assets.py](./scripts/audit-assets.py)) to catch un-cutout RGB PNGs, headshot-cropped WebMs, or missing `alpha_mode=1`.
+5. **Compile & Gate for SillyTavern**:
+   - Use `node bin/st-galgame-engine.mjs build --adapter ./adapter.js --out ./dist/shell.html --regex-json ./dist/regex.json --preview-out ./dist/preview.html` (omit `--html`/`--css` to use the native default template directly, or pass your restyled `skin.html`/`skin.css`).
+   - Follow [sillytavern-regex-guide.md](./references/sillytavern-regex-guide.md) and add `<Theater>` rules from [worldbook-theater-rules.md](./references/worldbook-theater-rules.md).
 
 ---
 
@@ -77,20 +80,21 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
 
 1. **Mobile Portrait + Short Landscape Anti-Head-Clip CSS**:
    - Portrait (`@media (max-width: 768px)`) MUST set `top: auto` when raising `.gal-actors-layer` (e.g. `top: auto; bottom: 16dvh; height: 78dvh;`).
-   - Short landscape (`@media (max-height: 500px) and (orientation: landscape)`) MUST explicitly reset `.gal-actors-layer { top: auto; bottom: 0; height: 94%; }` and `.gal-sprite-slot { bottom: 0; height: 84%; }` — otherwise landscape phones (`667x375`) match BOTH rules and stack `bottom: 16dvh + height: 94% = 110%`, clipping tall characters' heads.
-   - Use `100dvh` + `env(safe-area-inset-*)`, single-row horizontal scroll on `.gal-quick-ops`, `white-space: nowrap; flex-shrink: 0` on `.gal-step-num`, and `aspect-ratio: 1 / 1` on circular avatars.
-2. **Custom Stage Skin `.gal-sprite-slot` Rule**:
-   - The engine applies inline `left`, `transform`, `zIndex`, `.is-speaking`, and `.is-dim` onto `.gal-sprite-slot` (not `.gal-sprite-card`). Always declare `.gal-sprite-slot { position: absolute; bottom: 0; }` or actors will stack at `x = 0`.
-3. **SillyTavern Regex Safety**:
-   - Never put literal same-quote HTML entities (like `'&#39;'`) inside inline `<script>` tags; SillyTavern decodes them before execution and triggers parse-time `SyntaxError`. Always validate with decoded `vm.Script`.
-   - Never double-wrap ```` ```html ```` fences; ensure total ```` ``` ```` count is exactly `2`.
-4. **Card Packaging Dual-Compatibility**:
+   - Short landscape (`@media (max-height: 500px) and (orientation: landscape)`) MUST explicitly reset `.gal-actors-layer { top: auto; bottom: 0; height: 94%; }` and `.gal-sprite-slot { bottom: 0; height: 84%; }` — otherwise `667×375` landscape phones match both rules and clip tall characters' heads.
+   - Keep `.gal-quick-ops` single-row horizontal-scrolling (`flex-wrap: nowrap; overflow-x: auto;`) so expanded mobile buttons never wrap into 4 rows and bury the stage.
+2. **Multi-Iframe & Sandbox Safety (`v1.1.1+`)**:
+   - `hostWindow()` climbs to the highest accessible same-origin ancestor; when strictly sandboxed (`hw === window` inside an iframe, e.g. SillyDroid / sandboxed Tavern Helper), the engine cleanly enters tall inline mode instead of trapping a fake fullscreen Portal inside a 400px message iframe.
+3. **Custom Stage Skin `.gal-sprite-slot` Rule**:
+   - The engine applies inline `left`, `transform`, `zIndex`, `.is-speaking`, and `.is-dim` onto `.gal-sprite-slot` (not `.gal-sprite-card`). Always declare `.gal-sprite-slot { position: absolute; bottom: 0; }`.
+4. **SillyTavern Regex & Card Packaging Safety**:
+   - Never put literal same-quote HTML entities (`'&#39;'`) inside inline `<script>`; always validate with decoded `vm.Script` and single ```` ```html ```` fence (`count === 2`).
    - For SillyTavern PNG cards, write and verify both `chara` (V2) and `ccv3` (V3) `tEXt` chunks.
 
 ---
 
 ## 5. Reference Index (Read On Demand)
 
+- **AI Rapid Theme Restyling & Token Playbook**: [references/theme-restyle-guide.md](./references/theme-restyle-guide.md)
 - Adapter starter template: [references/adapter-template.js](./references/adapter-template.js)
 - Minimal HTML skin starter: [references/minimal-skin-starter.html](./references/minimal-skin-starter.html)
 - Mobile-safe CSS starter: [references/mobile-skin-starter.css](./references/mobile-skin-starter.css)

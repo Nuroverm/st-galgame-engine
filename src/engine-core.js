@@ -517,10 +517,14 @@
   const disposers = [];
 
   function hostWindow() {
+    let cur = window;
     try {
-      if (window.parent && window.parent !== window && window.parent.document) return window.parent;
+      while (cur.parent && cur.parent !== cur) {
+        if (cur.parent.document) cur = cur.parent;
+        else break;
+      }
     } catch (_) {}
-    return window;
+    return cur;
   }
 
   function hostDocument() {
@@ -4224,6 +4228,11 @@
     const dockAvatar = document.getElementById('galDockAvatar');
     const dockAvatarImg = document.getElementById('galDockAvatarImg');
     const dockAvatarFb = document.getElementById('galDockAvatarFb');
+    if (dockAvatarImg) {
+      dockAvatarImg.onload = function () {
+        this.classList.toggle('is-tall-sprite', this.naturalHeight > this.naturalWidth * 1.4);
+      };
+    }
     const nameplate = document.getElementById('galNameplate');
     const emoTag = document.getElementById('galEmoTag');
     const metaTag = document.getElementById('galMetaTag');
@@ -4354,7 +4363,7 @@
     try {
       const hd = hostDocument();
       const hw = hostWindow();
-      if (hd && hd.body) {
+      if (hw !== window && hd && hd.body) {
         const prev = hd.getElementById('st-gal-avatar-zoom-overlay');
         if (prev) prev.remove();
         const overlay = hd.createElement('div');
@@ -4774,6 +4783,9 @@
         const img = document.createElement('img');
         img.className = 'dlg-avatar-img';
         img.alt = item.speaker;
+        img.onload = function () {
+          this.classList.toggle('is-tall-sprite', this.naturalHeight > this.naturalWidth * 1.4);
+        };
         img.onerror = function () {
           if (embAv && img.dataset.fbUsed !== '1') {
             img.dataset.fbUsed = '1';
@@ -4914,27 +4926,31 @@
     const hw = hostWindow();
     const hd = hostDocument();
     const isLocalFile = window.location.protocol === 'file:';
+    const isStandaloneTop = (() => {
+      try { return window.parent === window || Boolean(window.parent && window.parent.__ST_GALGAME_PREVIEW_HOST__); } catch (_) { return false; }
+    })();
 
-    // 本地 file:// 预览直接在本页挂载全屏浮层，避免 about:srcdoc 跨源拦截本地 .webm 动态立绘
-    if (isLocalFile) {
+    // 本地 file:// 或独立网页顶层打开时直接挂载响应式全屏浮层，避免 about:srcdoc 跨源拦截或预览错位
+    if (isLocalFile || isStandaloneTop) {
       if (typeof localOverlayCleanup === 'function') localOverlayCleanup();
       const stageEl = document.getElementById('galStage');
       if (!stageEl) return;
       const origParent = stageEl.parentNode;
       const origNext = stageEl.nextSibling;
       const prevOverflow = document.body.style.overflow;
+      const isNarrowLocal = (window.innerWidth || 1024) <= 680 || (window.innerHeight || 800) <= 520;
 
       const root = document.createElement('div');
       root.id = 'st-galgame-local-overlay';
       root.style.cssText =
         'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;' +
         'background:rgba(4,9,18,0.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);' +
-        'padding:20px;box-sizing:border-box;';
+        'padding:' + (isNarrowLocal ? '4px' : '20px') + ';box-sizing:border-box;';
 
       const box = document.createElement('div');
-      box.style.cssText =
-        'width:94vw;height:88vh;max-width:1540px;max-height:920px;border:1px solid rgba(236,221,194,0.28);' +
-        'border-radius:16px;overflow:hidden;box-shadow:0 28px 84px rgba(0,0,0,0.72);background:#12151f;position:relative;';
+      box.style.cssText = isNarrowLocal
+        ? 'width:98vw;height:92dvh;border:1px solid rgba(236,221,194,0.28);border-radius:10px;overflow:hidden;box-shadow:0 16px 48px rgba(0,0,0,0.72);background:#12151f;position:relative;'
+        : 'width:94vw;height:88vh;max-width:1540px;max-height:920px;border:1px solid rgba(236,221,194,0.28);border-radius:16px;overflow:hidden;box-shadow:0 28px 84px rgba(0,0,0,0.72);background:#12151f;position:relative;';
 
       stageEl.style.display = 'block';
       stageEl.style.width = '100%';
@@ -4996,7 +5012,7 @@
       return;
     }
 
-    if (hd && hd.body) {
+    if (hw !== window && hd && hd.body) {
       try {
         if (typeof hw.__ST_GAL_PORTAL_CLOSE__ === 'function') hw.__ST_GAL_PORTAL_CLOSE__();
         const stale = hd.getElementById('st-galgame-portal-root');
@@ -5213,7 +5229,7 @@
   }
 
   const publicApi = {
-    version: '1.1.0',
+    version: '1.1.1',
     adapterId: ADAPTER.id || 'generic',
     modules: MODULES,
     parser: {

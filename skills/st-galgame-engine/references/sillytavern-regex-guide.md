@@ -24,15 +24,23 @@
 克隆或安装 `st-galgame-engine` 后，可直接运行内置 CLI（无需手写打包脚本）：
 
 ```bash
-# 1. 初始化前端脚手架（支持 --preset full | stage-only | wand-only | headless）
+# 1. 初始化前端脚手架（自带原生默认模板 + 实时预览工作台 preview.html）
 node bin/st-galgame-engine.mjs init ./my-card-frontend --preset full
 
-# 2. 编译为单层 ```html``` 正则替换文本 + 直接导出可导入 SillyTavern 的正则 JSON
+# 2A. 懒人零手写模式：省略 --html 和 --css，直接用官方原生默认模板编译 + 导出正则 JSON 与预览台
+node bin/st-galgame-engine.mjs build \
+  --adapter ./my-card-frontend/adapter.js \
+  --ref v1.1.1 \
+  --out ./my-card-frontend/dist/theater-cdn-shell.html \
+  --regex-json ./my-card-frontend/dist/regex-theater.json \
+  --preview-out ./my-card-frontend/dist/preview.html
+
+# 2B. 自定义/换肤模式：传入改好样式的 skin.html 与 skin.css
 node bin/st-galgame-engine.mjs build \
   --adapter ./my-card-frontend/adapter.js \
   --html ./my-card-frontend/skin.html \
   --css ./my-card-frontend/skin.css \
-  --ref v1.1.0 \
+  --ref v1.1.1 \
   --out ./my-card-frontend/dist/theater-cdn-shell.html \
   --regex-json ./my-card-frontend/dist/regex-theater.json
 ```
@@ -50,7 +58,7 @@ import {
 const replaceHtml = await buildShellRegexHtml({
   mode: 'cdn', // 离线单机调试可改为 'inline'
   engineRepo: 'Nuroverm/st-galgame-engine',
-  engineRef: 'v1.1.0',
+  engineRef: 'v1.1.1',
   adapterPath: './frontend/adapter.js',
   cssPath: './frontend/skin.css',
   htmlPath: './frontend/skin.html',
@@ -94,7 +102,8 @@ window.__ST_GALGAME_CONFIG__ = {
   }
 };
 </script>
+<link rel="stylesheet" href="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/default-theme.css" />
 <script src="./adapter.js"></script>
-<script src="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.0/dist/engine-core.js"></script>
-<script src="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.0/dist/wand-settings.js"></script>
+<script src="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/engine-core.js"></script>
+<script src="https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/wand-settings.js"></script>
 ```

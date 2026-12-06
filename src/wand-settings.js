@@ -890,7 +890,7 @@
 
   // 公开独立差分与设置插件 API（无需小剧场、无需舞台即可单独调用！）
   window.STGalgameWand = {
-    version: '1.1.0',
+    version: '1.1.1',
     mount: () => mountWandEntry(),
     open: (opts) => safeOpenSettingsModal(opts),
     close: () => {

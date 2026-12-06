@@ -18,15 +18,17 @@ import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_ENGINE_REF,
   DEFAULT_ENGINE_REPO,
-  buildShellRegexHtml,
+  buildShellHtmlDoc,
   buildSillyTavernRegexJson,
   ensureSingleHtmlFence,
+  readPreviewWorkbenchHtml,
   readStreamingTemplateHtml,
 } from '../src/build-shell.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const REF_DIR = path.join(REPO_ROOT, 'skills', 'st-galgame-engine', 'references');
+const DEFAULT_THEME_DIR = path.join(REPO_ROOT, 'src', 'themes', 'default');
 
 const PRESET_MODULES = {
   full: { autoMount: true, dialogueStream: true, stage: true, dialogueBox: true, wandSettings: true, audio: true },
@@ -36,14 +38,17 @@ const PRESET_MODULES = {
 };
 
 function printUsage() {
-  console.log(`st-galgame-engine CLI (v1.1.0)
+  console.log(`st-galgame-engine CLI (v1.1.1)
 
 Usage:
   st-galgame-engine init <dir> [--preset full|stage-only|wand-only|headless]
-  st-galgame-engine build --adapter <path> --html <path> --css <path> --out <path>
+  st-galgame-engine build --adapter <path> --out <path>
+                          [--html <path>] [--css <path>]
                           [--mode cdn|inline] [--repo <owner/repo>] [--ref <tag>]
                           [--asset-base <url>] [--modules '<json>']
-                          [--regex-json <path>] [--streaming-out <path>] [--skip-cdn-check]
+                          [--regex-json <path>] [--streaming-out <path>]
+                          [--preview-out <path>] [--skip-cdn-check]
+  (Omit --html / --css to automatically use the built-in native default frontend template.)
 `);
 }
 
@@ -78,15 +83,30 @@ function cmdInit(positional, flags) {
   }
   fs.mkdirSync(targetDir, { recursive: true });
 
-  const copyList = [
-    ['adapter-template.js', 'adapter.js'],
-    ['minimal-skin-starter.html', 'skin.html'],
-    ['mobile-skin-starter.css', 'skin.css'],
-    ['worldbook-theater-rules.md', 'worldbook-theater-rules.md'],
-  ];
-  for (const [srcName, dstName] of copyList) {
-    fs.copyFileSync(path.join(REF_DIR, srcName), path.join(targetDir, dstName));
-  }
+  fs.copyFileSync(path.join(REF_DIR, 'adapter-template.js'), path.join(targetDir, 'adapter.js'));
+  fs.copyFileSync(path.join(DEFAULT_THEME_DIR, 'shell.html'), path.join(targetDir, 'skin.html'));
+  fs.copyFileSync(path.join(DEFAULT_THEME_DIR, 'theme.css'), path.join(targetDir, 'skin.css'));
+  fs.copyFileSync(path.join(DEFAULT_THEME_DIR, 'preview-workbench.html'), path.join(targetDir, 'preview.html'));
+  fs.copyFileSync(path.join(REF_DIR, 'worldbook-theater-rules.md'), path.join(targetDir, 'worldbook-theater-rules.md'));
+
+  const sampleScript = [
+    '午后的微风吹过海港码头，前端风格实时预览台已就绪。',
+    '[L2D: 主角|左|进场]',
+    '[L2D: 星野葵|右|进场]',
+    '{星野葵(开心|右|跳一下)}这就是官方原生默认模板！你可以直接改 skin.css 里的 ZONE A 变量秒换任何风格。',
+    '{主角(微笑|左|前倾)}切到顶部“手机竖屏 / 手机矮横屏”就能当场验证多端排版，不用反复导入酒馆。',
+  ].join('\n');
+  const starterHtml = fs.readFileSync(path.join(DEFAULT_THEME_DIR, 'shell.html'), 'utf8')
+    .replace('<style id="wsTheaterStyle">\n/*__THEATER_CSS__*/\n</style>', '<link rel="stylesheet" href="./skin.css" />')
+    .replace('$1', sampleScript)
+    .replace(
+      '<script id="wsTheaterScript">\n/*__THEATER_SCRIPT__*/\n</script>',
+      `<script>window.__ST_GALGAME_CONFIG__=${JSON.stringify({ modules })};</script>\n` +
+      '<script src="./adapter.js"></script>\n' +
+      `<script src="https://testingcf.jsdelivr.net/gh/${DEFAULT_ENGINE_REPO}@${DEFAULT_ENGINE_REF}/dist/engine-core.js"></script>\n` +
+      `<script src="https://testingcf.jsdelivr.net/gh/${DEFAULT_ENGINE_REPO}@${DEFAULT_ENGINE_REF}/dist/wand-settings.js"></script>`
+    );
+  fs.writeFileSync(path.join(targetDir, 'preview-stage.html'), starterHtml, 'utf8');
 
   const configMeta = {
     preset,
@@ -96,7 +116,7 @@ function cmdInit(positional, flags) {
   };
   fs.writeFileSync(path.join(targetDir, 'engine.config.json'), JSON.stringify(configMeta, null, 2) + '\n', 'utf8');
   console.log(`Initialized st-galgame-engine [${preset}] starter in: ${targetDir}`);
-  console.log('Files created: adapter.js, skin.html, skin.css, worldbook-theater-rules.md, engine.config.json');
+  console.log('Files created: adapter.js, skin.html, skin.css, preview.html, preview-stage.html, worldbook-theater-rules.md, engine.config.json');
 }
 
 async function cmdBuild(flags) {
@@ -104,8 +124,8 @@ async function cmdBuild(flags) {
   const htmlPath = flags.html ? path.resolve(flags.html) : '';
   const cssPath = flags.css ? path.resolve(flags.css) : '';
   const outPath = flags.out ? path.resolve(flags.out) : '';
-  if (!htmlPath || !outPath) {
-    console.error('build requires --html <path> and --out <path> (and usually --adapter <path> --css <path>).');
+  if (!outPath) {
+    console.error('build requires --out <path> (and usually --adapter <path>; --html and --css are optional and default to the native built-in template).');
     process.exit(1);
   }
 
@@ -114,21 +134,33 @@ async function cmdBuild(flags) {
     modules = JSON.parse(flags.modules);
   }
 
-  const fencedShell = await buildShellRegexHtml({
+  const rawHtmlDoc = await buildShellHtmlDoc({
     mode: flags.mode === 'inline' ? 'inline' : 'cdn',
     engineRepo: typeof flags.repo === 'string' ? flags.repo : DEFAULT_ENGINE_REPO,
     engineRef: typeof flags.ref === 'string' ? flags.ref : DEFAULT_ENGINE_REF,
     assetBaseUrl: typeof flags['asset-base'] === 'string' ? flags['asset-base'] : undefined,
     adapterPath: adapterPath || undefined,
-    htmlPath,
+    htmlPath: htmlPath || undefined,
     cssPath: cssPath || undefined,
     modules,
     skipCdnCheck: Boolean(flags['skip-cdn-check']),
   });
+  const fencedShell = ensureSingleHtmlFence(rawHtmlDoc);
 
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, fencedShell + '\n', 'utf8');
   console.log(`BUILT SHELL: ${outPath} (${Buffer.byteLength(fencedShell, 'utf8').toLocaleString()} B)`);
+
+  if (typeof flags['preview-out'] === 'string') {
+    const pOut = path.resolve(flags['preview-out']);
+    fs.mkdirSync(path.dirname(pOut), { recursive: true });
+    const stageOut = path.join(path.dirname(pOut), path.basename(pOut, path.extname(pOut)) + '-stage.html');
+    const demoScript = '预览模式已就绪。\n[L2D: 主角|中|进场]\n{主角(开心|中|跳一下)}这是自动生成的实时前端预览页！';
+    fs.writeFileSync(stageOut, rawHtmlDoc.replace('$1', () => demoScript), 'utf8');
+    const wbHtml = readPreviewWorkbenchHtml().replace('./preview-stage.html', './' + path.basename(stageOut));
+    fs.writeFileSync(pOut, wbHtml, 'utf8');
+    console.log(`BUILT PREVIEW WORKBENCH: ${pOut} (stage: ${stageOut})`);
+  }
 
   if (typeof flags['streaming-out'] === 'string') {
     const sOut = path.resolve(flags['streaming-out']);

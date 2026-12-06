@@ -14,7 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 export const DEFAULT_ENGINE_REPO = 'Nuroverm/st-galgame-engine';
-export const DEFAULT_ENGINE_REF = 'v1.1.0';
+export const DEFAULT_ENGINE_REF = 'v1.1.1';
 export const DEFAULT_CDN_HOSTS = [
   'testingcf.jsdelivr.net',
   'fastly.jsdelivr.net',
@@ -107,9 +107,8 @@ export async function buildShellHtmlDoc(options = {}) {
 
   const readFile = p => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
   const adapterCode = options.adapterCode ?? (options.adapterPath ? readFile(options.adapterPath) : '');
-  const cssCode = options.cssCode ?? (options.cssPath ? readFile(options.cssPath) : '');
-  const htmlShell = options.htmlCode ?? (options.htmlPath ? readFile(options.htmlPath) : '');
-  if (!htmlShell) throw new Error('必须提供 htmlPath 或 htmlCode 作为前端骨架');
+  const cssCode = options.cssCode ?? (options.cssPath ? readFile(options.cssPath) : readDefaultThemeCss());
+  const htmlShell = options.htmlCode ?? (options.htmlPath ? readFile(options.htmlPath) : readDefaultShellHtml());
 
   const configInit =
     'window.__ST_GALGAME_CONFIG__ = Object.assign({}, window.__ST_GALGAME_CONFIG__, ' +
@@ -199,6 +198,27 @@ export async function buildShellRegexHtml(options = {}) {
 
 export function readStreamingTemplateHtml() {
   return fs.readFileSync(path.join(REPO_ROOT, 'dist', 'streaming-template.html'), 'utf8').replace(/\r\n/g, '\n').trim();
+}
+
+export function readDefaultShellHtml() {
+  const distPath = path.join(REPO_ROOT, 'dist', 'default-shell.html');
+  const srcPath = path.join(REPO_ROOT, 'src', 'themes', 'default', 'shell.html');
+  const p = fs.existsSync(distPath) ? distPath : srcPath;
+  return fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n').trim();
+}
+
+export function readDefaultThemeCss() {
+  const distPath = path.join(REPO_ROOT, 'dist', 'default-theme.css');
+  const srcPath = path.join(REPO_ROOT, 'src', 'themes', 'default', 'theme.css');
+  const p = fs.existsSync(distPath) ? distPath : srcPath;
+  return fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n').trim();
+}
+
+export function readPreviewWorkbenchHtml() {
+  const distPath = path.join(REPO_ROOT, 'dist', 'preview-workbench.html');
+  const srcPath = path.join(REPO_ROOT, 'src', 'themes', 'default', 'preview-workbench.html');
+  const p = fs.existsSync(distPath) ? distPath : srcPath;
+  return fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n').trim();
 }
 
 /**

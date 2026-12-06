@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>st-galgame-engine · 前端风格快速预览工作台</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: #0d121d;
+    color: #eaf0ff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  .wb-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 16px;
+    background: #131b2c;
+    border-bottom: 1px solid #263452;
+    flex-wrap: wrap;
+    z-index: 20;
+  }
+  .wb-brand { font-size: 13.5px; font-weight: 700; color: #9bc4ff; display: flex; align-items: center; gap: 8px; }
+  .wb-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .wb-label { font-size: 11.5px; color: #8da2c6; margin-right: 2px; }
+  .wb-btn {
+    padding: 5px 11px;
+    border-radius: 8px;
+    border: 1px solid #304266;
+    background: #1b2740;
+    color: #dbe7ff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .wb-btn:hover { background: #263659; }
+  .wb-btn.active { background: #3b82f6; border-color: #60a5fa; color: #fff; }
+
+  .wb-canvas {
+    flex: 1;
+    overflow: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(59, 130, 246, .08), transparent 40%),
+      radial-gradient(circle at 80% 80%, rgba(168, 85, 247, .08), transparent 40%),
+      #0b0f19;
+  }
+  .wb-frame-shell {
+    width: 100%;
+    height: 100%;
+    max-width: 1280px;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid #2c3d61;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, .55);
+    background: #eef1f6;
+    transition: width .28s ease, height .28s ease, border-radius .28s ease;
+  }
+  .wb-frame-shell.vp-portrait { width: 390px; height: 844px; max-height: 100%; border-radius: 28px; border: 6px solid #253047; }
+  .wb-frame-shell.vp-landscape { width: 667px; height: 375px; border-radius: 22px; border: 6px solid #253047; }
+  iframe#wbFrame { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
+</style>
+</head>
+<body>
+<header class="wb-bar">
+  <div class="wb-brand">
+    <span>🎨 st-galgame-engine · 前端模板实时预览台</span>
+  </div>
+  <div class="wb-group">
+    <span class="wb-label">视口:</span>
+    <button type="button" class="wb-btn active" data-vp="desktop">桌面宽屏</button>
+    <button type="button" class="wb-btn" data-vp="portrait">手机竖屏 390×844</button>
+    <button type="button" class="wb-btn" data-vp="landscape">手机矮横屏 667×375</button>
+  </div>
+  <div class="wb-group">
+    <span class="wb-label">Token 一键换肤示例:</span>
+    <button type="button" class="wb-btn active" data-theme="default">默认清雅</button>
+    <button type="button" class="wb-btn" data-theme="washi">和纸暖金</button>
+    <button type="button" class="wb-btn" data-theme="cyber">赛博霓虹</button>
+    <button type="button" class="wb-btn" data-theme="cinema">暗夜胶片</button>
+    <button type="button" class="wb-btn" id="btnNight">昼 / 夜</button>
+    <button type="button" class="wb-btn" id="btnReload">刷新皮肤</button>
+  </div>
+</header>
+
+<main class="wb-canvas">
+  <div class="wb-frame-shell" id="wbShell">
+    <iframe id="wbFrame" title="Frontend Skin Preview"></iframe>
+  </div>
+</main>
+
+<script>
+window.__ST_GALGAME_PREVIEW_HOST__ = true;
+(function () {
+  // 支持通过 ?target=./your-preview.html 指定预览目标；默认指向同目录生成的 preview-stage.html 或内联源码
+  const THEME_PRESETS = {
+    default: '',
+    washi: ':root{--st-accent:#b84326;--st-accent-soft:rgba(184,67,38,.12);--st-paper:rgba(251,245,233,.96);--st-shell-bg:#f5ede0;--st-ink:#2b2118;--st-line:rgba(140,90,50,.22);--st-radius-card:12px;--st-bg-filter:sepia(.12) saturate(1.06);}',
+    cyber: ':root{--st-accent:#00e5ff;--st-accent-soft:rgba(0,229,255,.15);--st-paper:rgba(7,15,30,.90);--st-surface:#0d1a30;--st-shell-bg:#060c18;--st-ink:#e6f7ff;--st-ink-2:#93c5e6;--st-muted:#6da3c7;--st-line:rgba(0,229,255,.32);--st-radius-card:4px;--st-radius-btn:2px;--st-bg-filter:hue-rotate(175deg) saturate(1.5) brightness(.52) contrast(1.25);--st-sprite-shadow:drop-shadow(-4px 0 14px rgba(0,229,255,.45)) drop-shadow(4px 0 14px rgba(255,42,127,.35));}',
+    cinema: ':root{--st-accent:#d6a766;--st-accent-soft:rgba(214,167,102,.16);--st-paper:rgba(16,14,12,.88);--st-surface:#171412;--st-shell-bg:#0f0d0c;--st-ink:#f5efe4;--st-ink-2:#cfc4b2;--st-muted:#9f927e;--st-line:rgba(231,204,160,.24);--st-font-body:"Noto Serif SC","Songti SC",Georgia,serif;--st-radius-card:6px;--st-bg-filter:sepia(.25) contrast(1.06) brightness(.86);}'
+  };
+
+  const params = new URLSearchParams(location.search);
+  const targetUrl = params.get('target') || './preview-stage.html';
+  const frame = document.getElementById('wbFrame');
+  const shell = document.getElementById('wbShell');
+  let activeTheme = 'default';
+  let nightMode = false;
+
+  function applyThemeToFrame() {
+    try {
+      const doc = frame.contentDocument;
+      if (!doc || !doc.head) return;
+      let styleEl = doc.getElementById('wb-theme-override');
+      if (!styleEl) {
+        styleEl = doc.createElement('style');
+        styleEl.id = 'wb-theme-override';
+        doc.head.appendChild(styleEl);
+      }
+      styleEl.textContent = THEME_PRESETS[activeTheme] || '';
+      if (doc.body) doc.body.classList.toggle('is-night-phase', nightMode);
+    } catch (_) {}
+  }
+
+  frame.addEventListener('load', applyThemeToFrame);
+  frame.src = targetUrl;
+
+  document.querySelectorAll('[data-vp]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-vp]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      shell.className = 'wb-frame-shell' + (btn.dataset.vp === 'desktop' ? '' : (' vp-' + btn.dataset.vp));
+    });
+  });
+
+  document.querySelectorAll('[data-theme]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-theme]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeTheme = btn.dataset.theme;
+      applyThemeToFrame();
+    });
+  });
+
+  document.getElementById('btnNight').addEventListener('click', (e) => {
+    nightMode = !nightMode;
+    e.currentTarget.classList.toggle('active', nightMode);
+    applyThemeToFrame();
+  });
+
+  document.getElementById('btnReload').addEventListener('click', () => {
+    frame.src = targetUrl + (targetUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
+  });
+})();
+</script>
+</body>
+</html>
