@@ -1,6 +1,6 @@
 {
   "name": "st-galgame-engine",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Modular, headless-first, frontend/backend-separated Galgame, 2.5D DRV3, Live2D, 10-expression diff & asset-caching runtime engine for SillyTavern and Web apps.",
   "type": "module",
   "main": "src/build-shell.mjs",

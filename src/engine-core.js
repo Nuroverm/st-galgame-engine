@@ -1218,7 +1218,7 @@
       });
     }
 
-    // 通用场景自动换装引擎（完全由 ADAPTER.autoOutfitRules 驱动，零单卡硬编码）
+    // 通用场景自动换装引擎（完全由 ADAPTER.autoOutfitRules 驱动，同时支持 pattern/midPattern 正则与 keywords/midKeywords 关键词数组）
     const detectAutoSceneOutfit = (sampleText, isMidTransition) => {
       const s = String(sampleText || '');
       if (!s) return '';
@@ -1229,13 +1229,18 @@
         if (isMidTransition && rule.openOnly) continue;
         if (!isMidTransition && rule.midOnly) continue;
         const rawPat = (isMidTransition && rule.midPattern) ? rule.midPattern : rule.pattern;
-        if (!rawPat) continue;
-        let re = null;
-        if (rawPat instanceof RegExp) re = rawPat;
-        else if (typeof rawPat === 'string') {
-          try { re = new RegExp(rawPat); } catch (_) { re = null; }
+        if (rawPat) {
+          let re = null;
+          if (rawPat instanceof RegExp) re = rawPat;
+          else if (typeof rawPat === 'string') {
+            try { re = new RegExp(rawPat); } catch (_) { re = null; }
+          }
+          if (re && re.test(s)) return String(rule.outfit);
         }
-        if (re && re.test(s)) return String(rule.outfit);
+        const kwList = (isMidTransition && Array.isArray(rule.midKeywords)) ? rule.midKeywords : rule.keywords;
+        if (Array.isArray(kwList) && kwList.some(k => k && s.includes(String(k)))) {
+          return String(rule.outfit);
+        }
       }
       return '';
     };
@@ -4036,7 +4041,7 @@
     let bestScore = 0;
     let bestLastPos = -1;
     for (const item of list) {
-      if (!item || !item.file || !Array.isArray(item.keywords)) continue;
+      if (!item || !(item.file || item.url) || !Array.isArray(item.keywords)) continue;
       let score = 0;
       let lastPos = -1;
       for (const kw of item.keywords) {
@@ -4058,16 +4063,17 @@
 
   function resolveStageBackdropMeta(lineIdx) {
     const list = Array.isArray(ADAPTER.backdrops) ? ADAPTER.backdrops : [];
+    const pickBgFile = (it) => (it && (it.file || it.url)) || '';
     if (Array.isArray(scriptLines) && scriptLines.length > 0) {
       const anchor = Math.max(0, Math.min(scriptLines.length - 1,
         typeof lineIdx === 'number' ? lineIdx : (Number(currentIdx) || 0)));
-      // 优先从当前台词向前回溯旁白里的真实地点转场（避免人物对话中提到“夏灯祭/海边”等未来目标地误切背景）
+      // 优先从当前台词向前回溯旁白里的真实地点转场（避免人物对话中提到未来目标地误切背景）
       for (let i = anchor; i >= 0; i--) {
         const line = scriptLines[i];
         if (!line || line.type !== 'narration') continue;
         const hit = matchBackdropInText(list, String(line.text || ''), 3);
         if (hit && hit.score > 0) {
-          return { id: hit.item.id || '', url: resolveAssetUrl(hit.item.file) };
+          return { id: hit.item.id || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
         }
       }
       for (let i = anchor + 1; i < scriptLines.length; i++) {
@@ -4075,7 +4081,7 @@
         if (!line || line.type !== 'narration') continue;
         const hit = matchBackdropInText(list, String(line.text || ''), 3);
         if (hit && hit.score > 0) {
-          return { id: hit.item.id || '', url: resolveAssetUrl(hit.item.file) };
+          return { id: hit.item.id || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
         }
       }
       // 仅当整段旁白都未交代地点时，再回退检索对白中的地点关键词
@@ -4084,7 +4090,7 @@
         if (!line) continue;
         const hit = matchBackdropInText(list, String(line.text || ''), 1);
         if (hit && hit.score > 0) {
-          return { id: hit.item.id || '', url: resolveAssetUrl(hit.item.file) };
+          return { id: hit.item.id || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
         }
       }
       for (let i = anchor + 1; i < scriptLines.length; i++) {
@@ -4092,14 +4098,17 @@
         if (!line) continue;
         const hit = matchBackdropInText(list, String(line.text || ''), 1);
         if (hit && hit.score > 0) {
-          return { id: hit.item.id || '', url: resolveAssetUrl(hit.item.file) };
+          return { id: hit.item.id || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
         }
       }
     }
     if (typeof ADAPTER.defaultBackdrop === 'string' && ADAPTER.defaultBackdrop.trim()) {
       const defFile = ADAPTER.defaultBackdrop.trim();
-      const matched = list.find(x => x && x.file === defFile);
-      return { id: (matched && matched.id) || 'shrine', url: resolveAssetUrl(defFile) };
+      const matched = list.find(x => x && pickBgFile(x) === defFile);
+      return { id: (matched && matched.id) || (ADAPTER.defaultBackdropId || 'default'), url: resolveAssetUrl(defFile) };
+    }
+    if (list.length > 0 && pickBgFile(list[0])) {
+      return { id: list[0].id || 'default', url: resolveAssetUrl(pickBgFile(list[0])) };
     }
     return { id: '', url: '' };
   }
@@ -5193,7 +5202,7 @@
   }
 
   const publicApi = {
-    version: '1.0.0',
+    version: '1.0.1',
     adapterId: ADAPTER.id || 'generic',
     modules: MODULES,
     parser: {

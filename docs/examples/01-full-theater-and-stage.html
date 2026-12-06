@@ -159,33 +159,36 @@
     wandButtonLabel: '差分 · 设置',
     wandFloatingButton: false,
     defaultAssetBaseUrl: '',
-    backdrops: [{ id: 'harbor', name: '黄昏港口', url: sunsetBg, keywords: ['港口', '晚霞', '海风'], atmosphere: 'sea' }],
+    backdrops: [{ id: 'harbor', name: '黄昏港口', file: sunsetBg, keywords: ['港口', '晚霞', '海风'], atmosphere: 'sea' }],
     characterGroups: [{ label: '示例角色', names: ['星野葵', '白石莲'] }],
-    outfitItems: [{ key: '默认服装', label: '默认制服' }, { key: '假日风', label: '假日风' }],
+    outfitItems: [{ key: 'default', label: '默认制服' }, { key: '假日风', label: '假日风' }],
     avatarColors: { '星野葵': '#4c7de0', '白石莲': '#d86a48' },
     circleTags: { '星野葵': '领航员', '白石莲': '工程师' },
     presetCharacters: {
       '星野葵': {
         color: '#4c7de0', heightCm: 162, scale: 1,
         sprite: svgSprite('星野葵', '#5f94f0', '#2b4d96', '默认制服 · 默认'),
-        expressions: {
-          '默认': { sprite: svgSprite('星野葵', '#5f94f0', '#2b4d96', '默认制服 · 默认') },
-          '微笑': { sprite: svgSprite('星野葵', '#67a4f7', '#355cb0', '默认制服 · 微笑') },
-          '开心': { sprite: svgSprite('星野葵', '#78bdfc', '#3c71c7', '默认制服 · 开心') }
+        emotionSprites: {
+          breath: svgSprite('星野葵', '#5f94f0', '#2b4d96', '默认制服 · 平静'),
+          happy: svgSprite('星野葵', '#67a4f7', '#355cb0', '默认制服 · 微笑开心'),
+          shy: svgSprite('星野葵', '#e07a9a', '#9c3e5e', '默认制服 · 害羞')
         },
         outfits: {
           '假日风': {
             sprite: svgSprite('星野葵', '#f2a45a', '#c95c38', '假日风 · 默认'),
-            expressions: { '开心': { sprite: svgSprite('星野葵', '#f7b96b', '#d96941', '假日风 · 开心') } }
+            emotionSprites: {
+              breath: svgSprite('星野葵', '#f2a45a', '#c95c38', '假日风 · 平静'),
+              happy: svgSprite('星野葵', '#f7b96b', '#d96941', '假日风 · 开心')
+            }
           }
         }
       },
       '白石莲': {
         color: '#d86a48', heightCm: 174, scale: 1.04,
         sprite: svgSprite('白石莲', '#e88864', '#9e3e28', '默认制服 · 默认'),
-        expressions: {
-          '默认': { sprite: svgSprite('白石莲', '#e88864', '#9e3e28', '默认制服 · 默认') },
-          '得意': { sprite: svgSprite('白石莲', '#f29a72', '#b84b31', '默认制服 · 得意') }
+        emotionSprites: {
+          breath: svgSprite('白石莲', '#e88864', '#9e3e28', '默认制服 · 平静'),
+          smug: svgSprite('白石莲', '#f29a72', '#b84b31', '默认制服 · 得意')
         }
       }
     }
@@ -196,7 +199,7 @@
 <script>
 (function () {
   const useCdn = /[?&]cdn=1/.test(location.search);
-  const cdnBase = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.0/dist/';
+  const cdnBase = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.1/dist/';
   function load(rel, cb) {
     const s = document.createElement('script');
     s.src = useCdn ? (cdnBase + rel) : ('../../dist/' + rel);

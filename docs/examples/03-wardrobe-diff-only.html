@@ -50,26 +50,32 @@
       { label: '核心角色', names: ['白露', '赤羽'] }
     ],
     outfitItems: [
-      { key: '默认服装', label: '默认服装' },
+      { key: 'default', label: '默认常装' },
       { key: '礼服', label: '晚宴礼服' }
     ],
     presetCharacters: {
       '白露': {
-        sprite: svgCard('白露', '默认服装', '默认', '#4b79c9'),
-        expressions: {
-          '默认': { sprite: svgCard('白露', '默认服装', '默认', '#4b79c9') },
-          '微笑': { sprite: svgCard('白露', '默认服装', '微笑', '#5b8ee6') },
-          '害羞': { sprite: svgCard('白露', '默认服装', '害羞', '#d67390') }
+        sprite: svgCard('白露', '默认常装', '平静', '#4b79c9'),
+        emotionSprites: {
+          breath: svgCard('白露', '默认常装', '平静', '#4b79c9'),
+          happy: svgCard('白露', '默认常装', '微笑', '#5b8ee6'),
+          shy: svgCard('白露', '默认常装', '害羞', '#d67390')
         },
         outfits: {
-          '礼服': { sprite: svgCard('白露', '晚宴礼服', '默认', '#2f3d6b') }
+          '礼服': {
+            sprite: svgCard('白露', '晚宴礼服', '平静', '#2f3d6b'),
+            emotionSprites: {
+              breath: svgCard('白露', '晚宴礼服', '平静', '#2f3d6b'),
+              happy: svgCard('白露', '晚宴礼服', '微笑', '#445896')
+            }
+          }
         }
       },
       '赤羽': {
-        sprite: svgCard('赤羽', '默认服装', '默认', '#c9563c'),
-        expressions: {
-          '默认': { sprite: svgCard('赤羽', '默认服装', '默认', '#c9563c') },
-          '得意': { sprite: svgCard('赤羽', '默认服装', '得意', '#e07243') }
+        sprite: svgCard('赤羽', '默认常装', '平静', '#c9563c'),
+        emotionSprites: {
+          breath: svgCard('赤羽', '默认常装', '平静', '#c9563c'),
+          smug: svgCard('赤羽', '默认常装', '得意', '#e07243')
         }
       }
     }
@@ -90,7 +96,7 @@
   }
 
   const useCdn = /[?&]cdn=1/.test(location.search);
-  const cdnUrl = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.0/dist/wand-settings.js';
+  const cdnUrl = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.1/dist/wand-settings.js';
   const s = document.createElement('script');
   s.src = useCdn ? cdnUrl : '../../dist/wand-settings.js';
   s.onload = bindUi;

@@ -71,7 +71,7 @@ test('3. 纯 Headless 模式实测（无需小剧场、无需对话框、零DOM�
   const adapter = {
     id: 'demo-rpg',
     defaultAssetBaseUrl: 'https://cdn.example.test/assets',
-    autoOutfitRules: [{ outfit: '泳装', pattern: /海滩|泳池/ }],
+    autoOutfitRules: [{ outfit: '泳装', keywords: ['海滩', '泳池'] }],
     presetCharacters: {
       艾琳: {
         color: '#2d7ff9',
@@ -126,7 +126,7 @@ test('5. buildShellRegexHtml CDN 瘦壳编译器护栏实测', async () => {
   });
   assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
   assert.ok(shell.endsWith('</html>\n```'));
-  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.0.0/dist/engine-core.js'));
+  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.0.1/dist/engine-core.js'));
   assert.ok(shell.includes('"dialogueStream":false'));
   assert.ok(shell.includes('"dialogueBox":false'));
   assert.ok(shell.length < 6000, '瘦壳体积应极小');

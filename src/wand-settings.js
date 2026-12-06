@@ -396,14 +396,17 @@
         raw = (pack.emotionVideos && pack.emotionVideos[ek]) ||
           (ek === 'breath' ? pack.dynamicVideo : '') ||
           (pack.emotionVideos && pack.emotionVideos.breath) ||
-          pack.dynamicVideo || '';
+          pack.dynamicVideo ||
+          (pack.emotionSprites && pack.emotionSprites[ek]) ||
+          (pack.emotionSprites && pack.emotionSprites.breath) ||
+          pack.sprite || '';
       } else if (ui.mediaMode === 'sprite') {
         raw = (pack.emotionSprites && pack.emotionSprites[ek]) ||
           (ek === 'breath' ? pack.sprite : '') ||
           (pack.emotionSprites && pack.emotionSprites.breath) ||
           pack.sprite || '';
       } else {
-        raw = (pack.emotionAvatars && pack.emotionAvatars[ek]) || pack.avatar || '';
+        raw = (pack.emotionAvatars && pack.emotionAvatars[ek]) || pack.avatar || pack.sprite || '';
       }
       return { raw: raw, url: resolveUrl(raw, base) };
     }
@@ -830,7 +833,7 @@
 
   // 公开独立差分与设置插件 API（无需小剧场、无需舞台即可单独调用！）
   window.STGalgameWand = {
-    version: '1.0.0',
+    version: '1.0.1',
     mount: () => mountWandEntry(),
     open: (opts) => safeOpenSettingsModal(opts),
     close: () => {

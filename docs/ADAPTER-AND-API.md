@@ -64,15 +64,14 @@ window.__THEATER_ADAPTER__ = {
   protagonistAlwaysOnStage: false,         // 主角是否常驻舞台
   protagonistName: '主角',                 // 主角标准名（用于别名归一）
 
-  // === 场景自动换装规则（纯配置驱动，取代旧版硬编码）===
+  // === 场景自动换装规则（纯配置驱动，同时支持 keywords 关键词数组 与 pattern/midPattern 正则）===
   autoOutfitRules: [
     {
       outfit: '泳装',
-      keywords: ['海滩', '海水浴场', '浪花', '礁石'],
-      // 可选：限制仅对某些角色生效；不填则对所有拥有该服装的角色生效
-      // characters: ['角色A', '角色B'],
-      // 可选：自定义关键词权重，默认 3
-      weight: 3
+      keywords: ['海滩', '海水浴场', '浪花', '礁石']
+      // 也支持更精细的正则区分“开场自动换装”与“句中转场换装”：
+      // pattern: '(海滩|沙滩|泳装)',
+      // midPattern: '(换上泳装|下水)'
     }
   ],
 
@@ -81,34 +80,42 @@ window.__THEATER_ADAPTER__ = {
     {
       id: 'beach',
       name: '晴空海滩',
-      url: 'https://.../bg/beach.jpg',     // 也支持相对路径（自动拼接 defaultAssetBaseUrl）
+      file: 'backgrounds/beach.jpg',       // 相对 defaultAssetBaseUrl 或完整 URL / data:URI（兼容 url 别名）
       keywords: ['海滩', '海岸', '沙滩'],
       atmosphere: 'sea'                    // 可选环境音提示：'sea' | 'cicada' | 'rain' | 'night' | 'none'
     }
   ],
 
-  // === 角色预设表（key 为标准角色名；可为别名指向同一配置或使用 alias）===
+  // === 角色预设表（key 为标准角色名；可为别名指向同一配置）===
   presetCharacters: {
     '主角': {
       color: '#5b8def',
-      circle: '主角',
       heightCm: 165,
       scale: 1.0,
       sprite: 'sprites/hero/default.png',        // 静态立绘（相对 defaultAssetBaseUrl 或完整 URL / data:URI）
-      video: 'sprites/hero/breath.webm',         // 可选动态微呼吸 WebM
+      dynamicVideo: 'sprites/hero/breath.webm',  // 可选动态微呼吸 WebM
       avatar: 'avatars/hero/default.png',        // 可选独立头像（不填则自动从立绘裁切头部）
-      // 10 套表情差分映射（key 对应表情名，如 微笑/开心/惊讶/害羞/得意/愤怒/悲伤/脸红/认真/默认）
-      expressions: {
-        '默认': { sprite: 'sprites/hero/default.png', video: 'sprites/hero/breath.webm' },
-        '微笑': { sprite: 'sprites/hero/smile.png',   video: 'sprites/hero/smile.webm' }
+      // 10 套表情差分映射（支持标准键 breath/happy/shy/serious/surprised/sweat/angry/sad/smug/closed 或中文表情名）
+      emotionSprites: {
+        breath: 'sprites/hero/default.png',
+        happy: 'sprites/hero/smile.png'
+      },
+      emotionVideos: {
+        breath: 'sprites/hero/breath.webm',
+        happy: 'sprites/hero/smile.webm'
+      },
+      emotionAvatars: {
+        breath: 'avatars/hero/default.webp',
+        happy: 'avatars/hero/smile.webp'
       },
       // 多套服装映射（key 为服装名，如 泳装/祭典服/运动服）
       outfits: {
         '泳装': {
           sprite: 'sprites/hero/swim_default.png',
-          expressions: {
-            '默认': { sprite: 'sprites/hero/swim_default.png' },
-            '微笑': { sprite: 'sprites/hero/swim_smile.png' }
+          dynamicVideo: 'sprites/hero/swim_breath.webm',
+          emotionSprites: {
+            breath: 'sprites/hero/swim_default.png',
+            happy: 'sprites/hero/swim_smile.png'
           }
         }
       },
@@ -133,20 +140,20 @@ window.__THEATER_ADAPTER__ = {
     { label: '配角群像', names: ['店主B'] }
   ],
   outfitItems: [
-    { key: '默认服装', label: '默认服装' },
-    { key: '泳装',     label: '海边泳装' }
+    { key: 'default', label: '默认常装' },
+    { key: '泳装',    label: '海边泳装' }
   ],
   exprItems: [
-    { key: '默认', label: '默认' },
-    { key: '微笑', label: '微笑' },
-    { key: '开心', label: '开心' },
-    { key: '惊讶', label: '惊讶' },
-    { key: '害羞', label: '害羞' },
-    { key: '得意', label: '得意' },
-    { key: '愤怒', label: '愤怒' },
-    { key: '悲伤', label: '悲伤' },
-    { key: '脸红', label: '脸红' },
-    { key: '认真', label: '认真' }
+    { key: 'breath',    label: '平静 / 呼吸' },
+    { key: 'happy',     label: '开心 / 微笑' },
+    { key: 'shy',       label: '害羞 / 脸红' },
+    { key: 'serious',   label: '认真 / 沉思' },
+    { key: 'surprised', label: '惊讶' },
+    { key: 'sweat',     label: '汗颜 / 尴尬' },
+    { key: 'angry',     label: '生气 / 愤怒' },
+    { key: 'sad',       label: '悲伤 / 失落' },
+    { key: 'smug',      label: '得意 / 坏笑' },
+    { key: 'closed',    label: '闭眼 / 安心' }
   ]
 };
 ```
@@ -160,7 +167,7 @@ window.__THEATER_ADAPTER__ = {
 加载 `dist/engine-core.js` 后自动暴露 `window.STGalgameEngine`。
 
 ### 3.1 基础信息
-- `STGalgameEngine.version` → `'1.0.0'`
+- `STGalgameEngine.version` → `'1.0.1'`
 - `STGalgameEngine.adapterId` → 当前 `ADAPTER.id`
 - `STGalgameEngine.modules` → 生效后的模块开关对象
 
@@ -226,7 +233,7 @@ window.__THEATER_ADAPTER__ = {
 
 `dist/wand-settings.js` **零依赖 `engine-core.js`**，可以单独加载，暴露 `window.STGalgameWand`：
 
-- `STGalgameWand.version` → `'1.0.0'`
+- `STGalgameWand.version` → `'1.0.1'`
 - `STGalgameWand.open(opts)` → 打开差分鉴赏 & 换装设置弹窗（内部已带 Shadow DOM 样式隔离，不会污染你页面 CSS）。
 - `STGalgameWand.close()` → 关闭弹窗。
 - `STGalgameWand.mount()` → 手动挂载魔杖菜单入口与快捷按钮（当 `modules.autoMount === false` 时可按需手动调用）。
@@ -258,7 +265,7 @@ import { buildShellRegexHtml, buildShellHtmlDoc } from '../st-galgame-engine/src
 const regex5Html = await buildShellRegexHtml({
   mode: 'cdn',                                   // 默认 'cdn' 瘦壳；传 'inline' 生成离线单文件兜底版
   engineRepo: 'Nuroverm/st-galgame-engine',
-  engineRef: 'v1.0.0',                           // 锁定不可变 Tag
+  engineRef: 'v1.0.1',                           // 锁定不可变 Tag
   adapterPath: './frontend/my-adapter.js',
   cssPath: './frontend/my-skin.css',
   htmlPath: './frontend/my-skin.html',

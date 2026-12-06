@@ -90,10 +90,10 @@
     storageKey: 'demo_stage_only_cfg_v1',
     prefKey: 'demo_stage_only_prefs_v1',
     soundKey: 'demo_stage_only_sound_v1',
-    backdrops: [{ id: 'deck', name: '星夜甲板', url: nightBg, keywords: ['甲板', '星空'] }],
+    backdrops: [{ id: 'deck', name: '星夜甲板', file: nightBg, keywords: ['甲板', '星空'] }],
     presetCharacters: {
-      '琳': { color: '#61a5ff', heightCm: 160, sprite: svgChar('琳 · 默认', '#5c9bff', '#264d9c'), expressions: { '微笑': { sprite: svgChar('琳 · 微笑', '#79b4ff', '#3162bd') } } },
-      '凯': { color: '#ff8a65', heightCm: 178, sprite: svgChar('凯 · 默认', '#ff8b68', '#a83c24'), expressions: { '认真': { sprite: svgChar('凯 · 认真', '#ff9f7f', '#bf4a2e') } } }
+      '琳': { color: '#61a5ff', heightCm: 160, sprite: svgChar('琳 · 默认', '#5c9bff', '#264d9c'), emotionSprites: { breath: svgChar('琳 · 默认', '#5c9bff', '#264d9c'), happy: svgChar('琳 · 微笑', '#79b4ff', '#3162bd') } },
+      '凯': { color: '#ff8a65', heightCm: 178, sprite: svgChar('凯 · 默认', '#ff8b68', '#a83c24'), emotionSprites: { breath: svgChar('凯 · 默认', '#ff8b68', '#a83c24'), serious: svgChar('凯 · 认真', '#ff9f7f', '#bf4a2e') } }
     }
   };
 
@@ -135,7 +135,7 @@
   }
 
   const useCdn = /[?&]cdn=1/.test(location.search);
-  const cdnUrl = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.0/dist/engine-core.js';
+  const cdnUrl = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.1/dist/engine-core.js';
   const s = document.createElement('script');
   s.src = useCdn ? cdnUrl : '../../dist/engine-core.js';
   s.onload = bootCustomFrontend;
