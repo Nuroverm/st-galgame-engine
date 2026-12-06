@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>示例 02：不要小剧场、不要内置对话框（纯舞台 + 自绘前端 UI）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: #0b101b; color: #edf2ff; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  .header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .header h1 { margin: 0; font-size: 18px; }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #1e2a45; color: #9bc0ff; border: 1px solid #304775; }
+
+  /* 舞台容器：完全没有 #theaterShell、没有 #dialogueStream、没有 #galDialogueDock */
+  .stage-box { position: relative; width: 100%; height: 420px; border-radius: 16px; overflow: hidden; border: 1px solid #2a3959; background: #10182b; }
+  .gal-stage-root { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  .gal-bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
+  .gal-actors-layer { position: absolute; inset: 0; pointer-events: none; }
+  .gal-sprites-host { position: relative; width: 100%; height: 100%; }
+  .gal-sprite-card { position: absolute; bottom: 0; transform-origin: center bottom; transition: left .4s ease, transform .4s ease, opacity .35s ease, filter .3s ease; height: 88%; display: flex; align-items: flex-end; justify-content: center; }
+  .gal-sprite-card.is-dimmed { filter: brightness(.65); }
+  .gal-sprite-img { max-height: 100%; width: auto; object-fit: contain; }
+
+  /* 这是开发者自己写的全新前端 UI，100% 由 STGalgameEngine.on('step') 驱动 */
+  .custom-hud { margin-top: 14px; padding: 18px 20px; border-radius: 14px; background: linear-gradient(135deg, #131c31, #19243e); border: 1px solid #30446e; display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; }
+  .custom-speaker { font-size: 13px; font-weight: 700; color: #79b8ff; letter-spacing: 0.06em; margin-bottom: 6px; }
+  .custom-line { font-size: 16px; line-height: 1.65; color: #f6f8ff; min-height: 28px; }
+  .custom-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { padding: 8px 14px; border-radius: 8px; border: 1px solid #3a5285; background: #213257; color: #fff; font-weight: 600; cursor: pointer; font-size: 13px; }
+  button:hover { background: #2d4475; }
+  button.primary { background: #4b7df0; border-color: #6b97ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <h1>示例 02 · 不要小剧场，也不要内置对话框</h1>
+    <span class="badge">modules: { dialogueStream: false, dialogueBox: false, wandSettings: false }</span>
+  </div>
+
+  <!-- 1) 你的页面只留一个放舞台的盒子 -->
+  <div class="stage-box" id="myStageMount">
+    <div class="gal-stage-root" id="galStage" tabindex="0">
+      <div class="gal-bg"></div>
+      <div class="gal-actors-layer" id="galActorsLayer">
+        <div class="gal-sprites-host" id="galSpritesHost"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2) 完全由你自己的前端设计的控制与台词面板（不依赖引擎对话框） -->
+  <div class="custom-hud">
+    <div>
+      <div class="custom-speaker" id="mySpeaker">等待引擎初始化…</div>
+      <div class="custom-line" id="myText"></div>
+    </div>
+    <div class="custom-actions">
+      <button type="button" id="myPrevBtn">← 上一句</button>
+      <button type="button" class="primary" id="myNextBtn">下一句 →</button>
+      <button type="button" id="myDrv3Btn">切换 2.5D 模式</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  function svgChar(label, c1, c2) {
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect x="35" y="70" width="250" height="390" rx="125" fill="url(#g)" stroke="#fff" stroke-width="5"/><circle cx="160" cy="160" r="64" fill="#fff8f0"/><text x="160" y="330" text-anchor="middle" fill="#fff" font-size="22" font-family="sans-serif" font-weight="700">${label}</text></svg>`
+    );
+  }
+  const nightBg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><defs><linearGradient id="n" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0b152b"/><stop offset="100%" stop-color="#1e355f"/></linearGradient></defs><rect width="1280" height="720" fill="url(#n)"/><circle cx="960" cy="150" r="56" fill="#eef4ff" opacity="0.85"/></svg>`
+  );
+
+  // 关键：关掉 dialogueStream / dialogueBox / wandSettings，只保留 stage 和 audio！
+  window.__ST_GALGAME_CONFIG__ = {
+    modules: {
+      autoMount: true,
+      dialogueStream: false,
+      stage: true,
+      dialogueBox: false,
+      wandSettings: false,
+      audio: true
+    }
+  };
+  window.__THEATER_ADAPTER__ = {
+    id: 'demo-stage-only-v1',
+    storageKey: 'demo_stage_only_cfg_v1',
+    prefKey: 'demo_stage_only_prefs_v1',
+    soundKey: 'demo_stage_only_sound_v1',
+    backdrops: [{ id: 'deck', name: '星夜甲板', url: nightBg, keywords: ['甲板', '星空'] }],
+    presetCharacters: {
+      '琳': { color: '#61a5ff', heightCm: 160, sprite: svgChar('琳 · 默认', '#5c9bff', '#264d9c'), expressions: { '微笑': { sprite: svgChar('琳 · 微笑', '#79b4ff', '#3162bd') } } },
+      '凯': { color: '#ff8a65', heightCm: 178, sprite: svgChar('凯 · 默认', '#ff8b68', '#a83c24'), expressions: { '认真': { sprite: svgChar('凯 · 认真', '#ff9f7f', '#bf4a2e') } } }
+    }
+  };
+
+  function bootCustomFrontend() {
+    const engine = window.STGalgameEngine;
+    // 1. 订阅引擎的 step 事件，把数据渲染到你自己的任意 UI（React / Vue / 原生均可）
+    engine.on('step', function (ev) {
+      const sp = ev.item.type === 'dialogue'
+        ? `${ev.item.speaker} · ${ev.item.emotion || '默认'}（第 ${ev.index + 1}/${ev.total} 句）`
+        : `旁白（第 ${ev.index + 1}/${ev.total} 句）`;
+      document.getElementById('mySpeaker').textContent = sp;
+      document.getElementById('myText').textContent = ev.item.text;
+    });
+
+    // 2. 动态传入脚本并内嵌挂载舞台（无需弹窗、无需 #theaterShell）
+    engine.stage.loadScript([
+      '[L2D: 琳|左|进场]',
+      '夜风吹过星夜甲板，远处灯塔一明一灭。',
+      '{琳(微笑|左)}这个页面完全没有小剧场，也没有引擎内置对话框！',
+      '[L2D: 凯|右|进场]',
+      '{凯(认真|右)}你看到的底部面板，是宿主前端通过 STGalgameEngine.on("step") 自己画出来的。',
+      '{琳(微笑|中|前倾)}引擎只负责帮你管背景、立绘站位、表情切换、缓存和音效。'
+    ].join('\n'), { renderStream: false });
+
+    engine.stage.mountInto(document.getElementById('myStageMount'), {
+      startIndex: 0,
+      dialogueBox: false,
+      skipPreload: true
+    });
+
+    // 3. 用你自己的按钮控制舞台
+    document.getElementById('myPrevBtn').addEventListener('click', () => engine.stage.prev());
+    document.getElementById('myNextBtn').addEventListener('click', () => engine.stage.next());
+    document.getElementById('myDrv3Btn').addEventListener('click', () => {
+      const next = !engine.prefs.getDrv3Mode();
+      engine.prefs.setDrv3Mode(next);
+      document.getElementById('myDrv3Btn').textContent = next ? '2.5D 模式：开' : '2.5D 模式：关';
+    });
+  }
+
+  const useCdn = /[?&]cdn=1/.test(location.search);
+  const cdnUrl = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.0/dist/engine-core.js';
+  const s = document.createElement('script');
+  s.src = useCdn ? cdnUrl : '../../dist/engine-core.js';
+  s.onload = bootCustomFrontend;
+  s.onerror = function () {
+    const fb = document.createElement('script');
+    fb.src = cdnUrl;
+    fb.onload = bootCustomFrontend;
+    document.body.appendChild(fb);
+  };
+  document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>

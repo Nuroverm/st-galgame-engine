@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>示例 03：不要小剧场、不要舞台（仅加载独立差分鉴赏 & 换装插件）</title>
+<style>
+  body { margin: 0; padding: 36px 20px; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; background: #f6f1e7; color: #2b231b; }
+  .card { max-width: 680px; margin: 0 auto; background: #fffdf8; border: 1px solid #dfd3bd; border-radius: 14px; padding: 24px; box-shadow: 0 10px 30px rgba(42,30,16,0.08); }
+  h1 { margin: 0 0 8px; font-size: 20px; }
+  p { margin: 0 0 18px; color: #5d5142; line-height: 1.65; font-size: 14px; }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  button { padding: 10px 18px; border-radius: 8px; border: 1px solid #b53f28; background: #c5482e; color: #fff; font-weight: 700; cursor: pointer; font-size: 14px; }
+  button.sec { background: #fff; color: #4a3d2d; border-color: #d2c4ab; }
+  pre { margin-top: 16px; padding: 12px; background: #f3ede0; border-radius: 8px; font-size: 12px; overflow: auto; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>示例 03 · 只用差分鉴赏 &amp; 换装配置插件</h1>
+  <p>
+    本页<strong>完全没有加载 <code>engine-core.js</code></strong>，也没有小剧场、舞台或对话框 DOM。
+    只引入了 46 KB 的 <code>dist/wand-settings.js</code>，即可用 <code>window.STGalgameWand.open()</code> 唤起完整的角色分组、10 套表情差分 × 多服装预览与资源管理弹窗。
+  </p>
+  <div class="btns">
+    <button type="button" id="openWandBtn">打开独立差分鉴赏与设置弹窗</button>
+    <button type="button" class="sec" id="readCfgBtn">读取当前 STGalgameWand.getConfig()</button>
+  </div>
+  <pre id="out">点击按钮测试独立插件 API…</pre>
+</div>
+
+<script>
+(function () {
+  function svgCard(name, outfit, emo, color) {
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="420"><rect width="320" height="420" rx="20" fill="${color}"/><circle cx="160" cy="145" r="58" fill="#fff7ee"/><text x="160" y="265" text-anchor="middle" fill="#fff" font-size="24" font-family="sans-serif" font-weight="700">${name}</text><text x="160" y="305" text-anchor="middle" fill="#fff" font-size="16" font-family="sans-serif">${outfit} · ${emo}</text></svg>`
+    );
+  }
+
+  window.__THEATER_ADAPTER__ = {
+    id: 'demo-wand-only-v1',
+    storageKey: 'demo_wand_only_cfg_v1',
+    prefKey: 'demo_wand_only_prefs_v1',
+    soundKey: 'demo_wand_only_sound_v1',
+    syncEvent: 'demo:wand-only-sync',
+    wandTitle: '角色档案室 · 独立差分鉴赏',
+    sealMark: '档',
+    wandFloatingButton: false,
+    characterGroups: [
+      { label: '核心角色', names: ['白露', '赤羽'] }
+    ],
+    outfitItems: [
+      { key: '默认服装', label: '默认服装' },
+      { key: '礼服', label: '晚宴礼服' }
+    ],
+    presetCharacters: {
+      '白露': {
+        sprite: svgCard('白露', '默认服装', '默认', '#4b79c9'),
+        expressions: {
+          '默认': { sprite: svgCard('白露', '默认服装', '默认', '#4b79c9') },
+          '微笑': { sprite: svgCard('白露', '默认服装', '微笑', '#5b8ee6') },
+          '害羞': { sprite: svgCard('白露', '默认服装', '害羞', '#d67390') }
+        },
+        outfits: {
+          '礼服': { sprite: svgCard('白露', '晚宴礼服', '默认', '#2f3d6b') }
+        }
+      },
+      '赤羽': {
+        sprite: svgCard('赤羽', '默认服装', '默认', '#c9563c'),
+        expressions: {
+          '默认': { sprite: svgCard('赤羽', '默认服装', '默认', '#c9563c') },
+          '得意': { sprite: svgCard('赤羽', '默认服装', '得意', '#e07243') }
+        }
+      }
+    }
+  };
+
+  function bindUi() {
+    document.getElementById('openWandBtn').addEventListener('click', function () {
+      window.STGalgameWand.open();
+    });
+    document.getElementById('readCfgBtn').addEventListener('click', function () {
+      document.getElementById('out').textContent = JSON.stringify({
+        hasEngineCore: Boolean(window.STGalgameEngine),
+        wandVersion: window.STGalgameWand.version,
+        config: window.STGalgameWand.getConfig(),
+        prefs: window.STGalgameWand.getPrefs()
+      }, null, 2);
+    });
+  }
+
+  const useCdn = /[?&]cdn=1/.test(location.search);
+  const cdnUrl = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.0/dist/wand-settings.js';
+  const s = document.createElement('script');
+  s.src = useCdn ? cdnUrl : '../../dist/wand-settings.js';
+  s.onload = bindUi;
+  s.onerror = function () {
+    const fb = document.createElement('script');
+    fb.src = cdnUrl;
+    fb.onload = bindUi;
+    document.body.appendChild(fb);
+  };
+  document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>

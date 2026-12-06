@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>示例 01：完整组合（楼层小剧场 + 2.5D/Live2D 舞台 + 差分设置）</title>
+<style id="wsTheaterStyle">
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; background: #f5f2eb; color: #26221c; }
+  .demo-banner { max-width: 820px; margin: 0 auto 14px; padding: 12px 16px; border-radius: 10px; background: #fff; border: 1px solid #dfd7c6; font-size: 13px; line-height: 1.6; }
+  .theater-shell { max-width: 820px; margin: 0 auto; background: #fffdf8; border: 1px solid #dfd5c2; border-radius: 14px; padding: 16px; box-shadow: 0 8px 28px rgba(34,26,16,0.08); }
+  .dialogue-stream { display: flex; flex-direction: column; gap: 10px; }
+  .dlg-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: #faf6ee; border-left: 3px solid var(--char-color, #4f78d8); }
+  .dlg-avatar-wrap { width: 46px; height: 46px; border-radius: 50%; overflow: hidden; flex: 0 0 46px; background: #e8dfcf; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .dlg-avatar-img { width: 100%; height: 100%; object-fit: cover; }
+  .dlg-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
+  .dlg-name { font-weight: 700; color: var(--char-color, #333); font-size: 14px; }
+  .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #eee6d6; color: #5b4c36; }
+  .dlg-bubble { font-size: 14px; line-height: 1.6; }
+  .dlg-narr { padding: 8px 12px; font-size: 13px; color: #695e4f; font-style: italic; background: #f4efe4; border-radius: 8px; }
+  .dlg-cue { font-size: 12px; color: #7b6647; display: flex; gap: 6px; align-items: center; padding: 4px 8px; }
+  .th-play-row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
+  .th-settings-btn, .th-play-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px; border: 1px solid #d2c5ae; background: #fff; cursor: pointer; font-weight: 600; font-size: 13px; }
+  .th-play-btn { background: #2c241b; color: #fff8ea; border-color: #2c241b; }
+  .ui-ico { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
+  .ui-ico.filled { fill: currentColor; stroke: none; }
+
+  /* 舞台基础样式 */
+  .gal-stage-root { display: none; position: relative; width: 100%; height: 100%; overflow: hidden; background: #0e1422; color: #fff; user-select: none; }
+  .gal-bg { position: absolute; inset: 0; background-size: cover; background-position: center; transition: opacity .35s ease; }
+  .gal-actors-layer { position: absolute; inset: 0; bottom: 16%; pointer-events: none; }
+  .gal-sprites-host { position: relative; width: 100%; height: 100%; }
+  .gal-sprite-card { position: absolute; bottom: 0; transform-origin: center bottom; transition: left .42s cubic-bezier(.22,1,.36,1), transform .42s cubic-bezier(.22,1,.36,1), opacity .35s ease, filter .3s ease; display: flex; align-items: flex-end; justify-content: center; height: 82%; }
+  .gal-sprite-card.is-dimmed { filter: brightness(.72) saturate(.88); }
+  .gal-sprite-img { max-height: 100%; width: auto; object-fit: contain; filter: drop-shadow(0 12px 24px rgba(0,0,0,0.45)); }
+  .gal-dialogue-dock { position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 20; }
+  .gal-dialogue-inner { background: rgba(16,22,34,0.88); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.16); border-left: 4px solid var(--char-color, #d9a45b); border-radius: 14px; padding: 14px 16px; display: flex; gap: 14px; align-items: center; }
+  .gal-dock-avatar { width: 64px; height: 64px; border-radius: 50%; overflow: hidden; flex: 0 0 64px; background: #263147; display: flex; align-items: center; justify-content: center; }
+  .gal-dock-avatar.is-hidden { display: none; }
+  .gal-dock-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .gal-dock-body { flex: 1; min-width: 0; }
+  .gal-name-row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .gal-nameplate { font-weight: 700; font-size: 16px; color: var(--char-color, #ffd599); }
+  .gal-chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.12); }
+  .gal-chip.hidden { display: none; }
+  .gal-text-content { font-size: 15px; line-height: 1.65; min-height: 48px; }
+  .gal-textbox-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 8px; flex-wrap: wrap; }
+  .gal-quick-ops { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .gal-mini-btn { padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); color: #fff; font-size: 12px; cursor: pointer; }
+  .gal-mini-btn.active { background: #4f78d8; border-color: #6b93f0; }
+  .gal-mini-btn.danger { background: #a83333; border-color: #c94c4c; }
+  .gal-preload-overlay { display: none; }
+  .stage-overlay-modal { display: none; }
+  .gal-unhide-pill { display: none; position: absolute; top: 14px; right: 14px; z-index: 30; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,0.65); color: #fff; border: 1px solid rgba(255,255,255,0.25); }
+  .gal-stage-root.ui-hidden .gal-dialogue-dock { display: none; }
+  .gal-stage-root.ui-hidden .gal-unhide-pill { display: block; }
+  .gal-progress-track { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.1); }
+  .gal-progress-fill { height: 100%; width: 0; background: #6b93f0; transition: width .25s ease; }
+</style>
+</head>
+<body>
+
+<div class="demo-banner">
+  <strong>示例 01 · 完整组合（楼层小剧场 + 全屏 2.5D 舞台 + 差分鉴赏）</strong><br>
+  演示最标准的前后端分离写法：本页面只写自己的 HTML/CSS 与 <code>window.__THEATER_ADAPTER__</code>，引擎内核自动从本地 <code>dist/</code> 或 jsDelivr CDN 加载。
+</div>
+
+<textarea id="wsTheaterRaw" style="display:none">
+[L2D: 星野葵|左|进场]
+[L2D: 白石莲|右|进场]
+海风拂过港口的木栈道，天边的晚霞正慢慢沉入海平线。
+{星野葵(微笑|左|前倾)}欢迎来到 st-galgame-engine 示例剧场！这套内核完全解耦，以后写新卡只需要换一份 adapter 和皮肤。
+{白石莲(得意|右)}而且你还可以点击下方“差分 · 设置”直接预览角色的不同服装和 10 套表情差分，或者点“播放本场剧场”开启全屏 2.5D 舞台！
+[L2D: 星野葵|换装=假日风|中|跳一下]
+{星野葵(开心|中)}看，一句舞台指令就能触发换装和站位移动！
+</textarea>
+
+<div class="theater-shell" id="theaterShell">
+  <div class="dialogue-stream" id="dialogueStream"></div>
+  <div class="th-play-row">
+    <button type="button" class="th-settings-btn" id="wandSettingsQuickBtn">差分 · 设置</button>
+    <button type="button" class="th-play-btn" id="playToggleBtn">
+      <svg class="ui-ico filled" viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg>
+      <span>播放本场剧场</span>
+    </button>
+  </div>
+  <div id="inlineStageMount"></div>
+</div>
+
+<div class="gal-stage-root" id="galStage" tabindex="0">
+  <div class="gal-bg"></div>
+  <div class="gal-atmo-overlay" id="galAtmoOverlay"></div>
+  <div class="gal-speaker-aura" id="galSpeakerAura"></div>
+  <div class="gal-actors-layer" id="galActorsLayer">
+    <canvas class="gal-l2d-canvas" id="galL2dCanvas"></canvas>
+    <div class="gal-sprites-host" id="galSpritesHost"></div>
+  </div>
+  <button type="button" class="gal-unhide-pill" id="btnUnhideUi">恢复对话框</button>
+  <div class="gal-dialogue-dock" id="galDialogueDock">
+    <div class="gal-dialogue-inner" id="galDialogueInner">
+      <div class="gal-dock-avatar is-hidden" id="galDockAvatar"><img id="galDockAvatarImg" alt="" /><span id="galDockAvatarFb"></span></div>
+      <div class="gal-dock-body">
+        <div class="gal-name-row">
+          <div class="gal-nameplate" id="galNameplate">旁白</div>
+          <div class="gal-chip hidden" id="galEmoTag">默认</div>
+          <div class="gal-chip hidden" id="galMetaTag"></div>
+        </div>
+        <div class="gal-text-content" id="galTextContent"></div>
+        <div class="gal-textbox-meta">
+          <div class="gal-quick-ops" id="galQuickOps">
+            <span id="stageProgressText">1 / 1</span>
+            <button type="button" class="gal-mini-btn" id="btnPrev">上一句</button>
+            <button type="button" class="gal-mini-btn" id="btnAuto">自动</button>
+            <button type="button" class="gal-mini-btn" id="btnSound">音效：开</button>
+            <button type="button" class="gal-mini-btn active" id="btnDrv3Mode">弹丸V3：开</button>
+            <button type="button" class="gal-mini-btn active" id="btnMediaMode">立绘：动态</button>
+            <button type="button" class="gal-mini-btn" id="btnHideUi">纯享</button>
+            <button type="button" class="gal-mini-btn danger" id="btnExitStage">退出</button>
+          </div>
+          <span id="galHintText" style="font-size:12px;opacity:.75;">点击继续</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="gal-progress-track"><div class="gal-progress-fill" id="galProgressFill"></div></div>
+</div>
+
+<script id="wsTheaterAdapterScript">
+(function () {
+  function svgSprite(name, bg, accent, badge) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="540" viewBox="0 0 360 540">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${bg}"/><stop offset="100%" stop-color="${accent}"/></linearGradient></defs>
+      <rect x="40" y="90" width="280" height="430" rx="140" fill="url(#g)" stroke="#ffffff" stroke-width="6"/>
+      <circle cx="180" cy="185" r="76" fill="#fff7ee" stroke="#3a2f2a" stroke-width="5"/>
+      <circle cx="155" cy="178" r="8" fill="#2c241e"/><circle cx="205" cy="178" r="8" fill="#2c241e"/>
+      <path d="M162 212 Q180 228 198 212" fill="none" stroke="#c85a48" stroke-width="5" stroke-linecap="round"/>
+      <rect x="78" y="325" width="204" height="58" rx="14" fill="rgba(16,22,34,0.75)"/>
+      <text x="180" y="362" text-anchor="middle" fill="#fff" font-size="24" font-family="sans-serif" font-weight="700">${name}</text>
+      <text x="180" y="420" text-anchor="middle" fill="#fff" font-size="18" font-family="sans-serif">${badge}</text>
+    </svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  const sunsetBg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#22355c"/><stop offset="55%" stop-color="#d87958"/><stop offset="100%" stop-color="#2c253d"/></linearGradient></defs><rect width="1280" height="720" fill="url(#s)"/><circle cx="640" cy="410" r="95" fill="#ffd998" opacity="0.85"/><rect y="430" width="1280" height="290" fill="#1b2b48" opacity="0.72"/></svg>`
+  );
+
+  window.__ST_GALGAME_CONFIG__ = {
+    modules: { autoMount: true, dialogueStream: true, stage: true, dialogueBox: true, wandSettings: true, audio: true }
+  };
+  window.__THEATER_ADAPTER__ = {
+    id: 'demo-full-v1',
+    title: '港口示例剧场',
+    storageKey: 'demo_full_cfg_v1',
+    prefKey: 'demo_full_prefs_v1',
+    soundKey: 'demo_full_sound_v1',
+    syncEvent: 'demo:full-sync',
+    wandTitle: '示例作品 · 差分鉴赏与设置',
+    sealMark: '例',
+    wandButtonLabel: '差分 · 设置',
+    wandFloatingButton: false,
+    defaultAssetBaseUrl: '',
+    backdrops: [{ id: 'harbor', name: '黄昏港口', url: sunsetBg, keywords: ['港口', '晚霞', '海风'], atmosphere: 'sea' }],
+    characterGroups: [{ label: '示例角色', names: ['星野葵', '白石莲'] }],
+    outfitItems: [{ key: '默认服装', label: '默认制服' }, { key: '假日风', label: '假日风' }],
+    avatarColors: { '星野葵': '#4c7de0', '白石莲': '#d86a48' },
+    circleTags: { '星野葵': '领航员', '白石莲': '工程师' },
+    presetCharacters: {
+      '星野葵': {
+        color: '#4c7de0', heightCm: 162, scale: 1,
+        sprite: svgSprite('星野葵', '#5f94f0', '#2b4d96', '默认制服 · 默认'),
+        expressions: {
+          '默认': { sprite: svgSprite('星野葵', '#5f94f0', '#2b4d96', '默认制服 · 默认') },
+          '微笑': { sprite: svgSprite('星野葵', '#67a4f7', '#355cb0', '默认制服 · 微笑') },
+          '开心': { sprite: svgSprite('星野葵', '#78bdfc', '#3c71c7', '默认制服 · 开心') }
+        },
+        outfits: {
+          '假日风': {
+            sprite: svgSprite('星野葵', '#f2a45a', '#c95c38', '假日风 · 默认'),
+            expressions: { '开心': { sprite: svgSprite('星野葵', '#f7b96b', '#d96941', '假日风 · 开心') } }
+          }
+        }
+      },
+      '白石莲': {
+        color: '#d86a48', heightCm: 174, scale: 1.04,
+        sprite: svgSprite('白石莲', '#e88864', '#9e3e28', '默认制服 · 默认'),
+        expressions: {
+          '默认': { sprite: svgSprite('白石莲', '#e88864', '#9e3e28', '默认制服 · 默认') },
+          '得意': { sprite: svgSprite('白石莲', '#f29a72', '#b84b31', '默认制服 · 得意') }
+        }
+      }
+    }
+  };
+})();
+</script>
+
+<script>
+(function () {
+  const useCdn = /[?&]cdn=1/.test(location.search);
+  const cdnBase = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.0/dist/';
+  function load(rel, cb) {
+    const s = document.createElement('script');
+    s.src = useCdn ? (cdnBase + rel) : ('../../dist/' + rel);
+    s.onerror = function () {
+      const fb = document.createElement('script');
+      fb.src = cdnBase + rel;
+      fb.onload = cb;
+      document.body.appendChild(fb);
+    };
+    s.onload = cb;
+    document.body.appendChild(s);
+  }
+  load('engine-core.js', function () { load('wand-settings.js'); });
+})();
+</script>
+</body>
+</html>
