@@ -181,6 +181,26 @@
       if (mDef && mSav && mDef[1].toLowerCase() === mSav[1].toLowerCase() && savedBase.replace(/\/+$/, '') !== defBase.replace(/\/+$/, '')) {
         merged.assetBaseUrl = defBase;
       }
+    } else if (defBase && !savedBase) {
+      merged.assetBaseUrl = defBase;
+    }
+    // 当适配器声明 mediaBindingVersion 且与旧缓存不一致时，同步刷新受管媒体字段（保留用户自定义缩放/位置/配色）
+    const adapterMediaVer = typeof adapter.mediaBindingVersion === 'string' ? adapter.mediaBindingVersion.trim() : '';
+    if (adapterMediaVer && merged.mediaBindingVersion !== adapterMediaVer) {
+      merged.mediaBindingVersion = adapterMediaVer;
+      merged.characters = merged.characters || {};
+      for (const [name, preset] of Object.entries(adapter.presetCharacters || {})) {
+        if (!preset || typeof preset !== 'object') continue;
+        const ch = merged.characters[name] || {};
+        for (const field of ['avatar', 'sprite', 'dynamicVideo', 'emotionAvatars', 'emotionSprites', 'emotionVideos', 'outfits', 'defaultOutfitOnly', 'mediaBindingVersion']) {
+          if (Object.prototype.hasOwnProperty.call(preset, field)) {
+            ch[field] = JSON.parse(JSON.stringify(preset[field]));
+          } else {
+            delete ch[field];
+          }
+        }
+        merged.characters[name] = ch;
+      }
     }
     return merged;
   }
@@ -870,7 +890,7 @@
 
   // 公开独立差分与设置插件 API（无需小剧场、无需舞台即可单独调用！）
   window.STGalgameWand = {
-    version: '1.0.3',
+    version: '1.1.0',
     mount: () => mountWandEntry(),
     open: (opts) => safeOpenSettingsModal(opts),
     close: () => {

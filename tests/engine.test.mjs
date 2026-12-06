@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { assertScriptGuardrails, buildShellRegexHtml } from '../src/build-shell.mjs';
+import { assertScriptGuardrails, buildShellRegexHtml, buildSillyTavernRegexJson } from '../src/build-shell.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -96,16 +98,15 @@ test('3. 纯 Headless 模式实测（无需小剧场、无需对话框、零DOM�
   });
   vm.runInContext(coreCode, ctx);
   assert.ok(ctx.STGalgameEngine, '未暴露 window.STGalgameEngine');
+  assert.equal(ctx.STGalgameEngine.version, '1.1.0');
   const parsed = ctx.STGalgameEngine.parser.parseScript(
     '阳光洒在海滩上。\n[L2D: 艾琳 | 左 | 进场]\n{艾琳(开心|跳一下)} 今天海风真舒服！'
   );
   assert.equal(parsed.scriptLines.length, 2);
   assert.equal(parsed.scriptLines[1].speaker, '艾琳');
   assert.equal(parsed.scriptLines[1].emotion, '开心');
-  // 真实断言 autoOutfitRules 已自动注入换装指令（不靠手传 outfit）
   const autoCue = (parsed.scriptLines[0].cues || []).find(c => c.target === '艾琳' && c.outfit === '泳装');
   assert.ok(autoCue, 'autoOutfitRules 未自动注入泳装 cue');
-  // 校验 live2dUrl + backdrop name + soundKey 多卡隔离
   const asset = ctx.STGalgameEngine.assets.getCharAsset('艾琳', '开心', { outfit: autoCue.outfit });
   assert.ok(asset.sprite.includes('erin_swim.png'), '换装资产解析失败: ' + asset.sprite);
   assert.equal(asset.live2dUrl, 'https://cdn.example.test/assets/l2d/erin/model3.json');
@@ -135,6 +136,7 @@ test('4. 独立 Wand 模式实测（不加载 engine-core，暴露 resolvePrevie
   const ctx = createHeadlessSandbox(adapter, { autoMount: false, wandSettings: true });
   vm.runInContext(wandCode, ctx);
   assert.ok(ctx.STGalgameWand, '未暴露 window.STGalgameWand');
+  assert.equal(ctx.STGalgameWand.version, '1.1.0');
   assert.equal(typeof ctx.STGalgameWand.open, 'function');
   assert.equal(typeof ctx.STGalgameWand.mount, 'function');
   assert.equal(typeof ctx.STGalgameWand.getConfig, 'function');
@@ -143,7 +145,7 @@ test('4. 独立 Wand 模式实测（不加载 engine-core，暴露 resolvePrevie
   assert.equal(prev.url, 'https://cdn.example.test/wardrobe/luna_swim_happy.png');
 });
 
-test('5. buildShellRegexHtml CDN 瘦壳编译器护栏实测', async () => {
+test('5. buildShellRegexHtml & buildSillyTavernRegexJson 护栏实测', async () => {
   const shell = await buildShellRegexHtml({
     mode: 'cdn',
     skipCdnCheck: true,
@@ -154,40 +156,148 @@ test('5. buildShellRegexHtml CDN 瘦壳编译器护栏实测', async () => {
   });
   assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
   assert.ok(shell.endsWith('</html>\n```'));
-  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.0.3/dist/engine-core.js'));
+  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.1.0/dist/engine-core.js'));
   assert.ok(shell.includes('"dialogueStream":false'));
   assert.ok(shell.includes('"dialogueBox":false'));
   assert.ok(shell.length < 6000, '瘦壳体积应极小');
+  const regexJson = buildSillyTavernRegexJson({ replaceString: shell });
+  assert.equal(regexJson.markdownOnly, true);
+  assert.equal(regexJson.replaceString, shell);
 });
 
-test('6. 同仓库旧 commit 缓存防劫持 & mediaBindingVersion 强制刷新实测', () => {
+test('6. engine-core 同仓库旧 commit 缓存防劫持 & mediaBindingVersion 强制刷新实测', () => {
   const adapter = {
     id: 'cache-upgrade-test',
     storageKey: 'cache_upgrade_cfg_v1',
     mediaBindingVersion: 'assets-newsha-v2',
-    defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@40a833d',
+    defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@648d2bc',
     presetCharacters: {
       角色甲: {
         sprite: 'sprites/adult/char_a.png',
-        emotionSprites: { happy: 'sprites/adult/char_a.png' },
+        emotionSprites: { happy: 'expressions/base/char_a/01_happy.png' },
         emotionAvatars: { happy: 'avatars_expressions/base/char_a/01_happy.webp' },
       },
     },
   };
   const ctx = createHeadlessSandbox(adapter, { autoMount: false });
-  // 模拟旧版酒馆 localStorage 污染：旧图床 SHA @00dbbd4 + 旧白底表情路径
   ctx.localStorage.setItem('cache_upgrade_cfg_v1', JSON.stringify({
     assetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@00dbbd4',
     characters: {
       角色甲: {
-        emotionSprites: { happy: 'expressions/base/char_a/01_happy.png' },
-        emotionAvatars: { happy: 'expressions/base/char_a/01_happy.png' },
+        emotionSprites: { happy: 'old/bad_opaque.png' },
+        emotionAvatars: { happy: 'old/bad_avatar.png' },
       },
     },
   }));
   vm.runInContext(coreCode, ctx);
-  assert.equal(ctx.STGalgameEngine.assets.getAssetBase(), 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@40a833d');
+  assert.equal(ctx.STGalgameEngine.assets.getAssetBase(), 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@648d2bc');
   const asset = ctx.STGalgameEngine.assets.getCharAsset('角色甲', '开心');
-  assert.equal(asset.sprite, 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@40a833d/sprites/adult/char_a.png');
-  assert.equal(asset.avatar, 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@40a833d/avatars_expressions/base/char_a/01_happy.webp');
+  assert.equal(asset.sprite, 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@648d2bc/expressions/base/char_a/01_happy.png');
+  assert.equal(asset.avatar, 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@648d2bc/avatars_expressions/base/char_a/01_happy.webp');
+});
+
+test('7. wand-settings 独立模式同仓库旧 SHA 自动升级 & mediaBindingVersion 同步实测', () => {
+  const adapter = {
+    id: 'wand-upgrade-test',
+    storageKey: 'wand_upgrade_cfg_v1',
+    mediaBindingVersion: 'wand-assets-v2',
+    defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@648d2bc',
+    presetCharacters: {
+      角色乙: {
+        sprite: 'sprites/char_b.png',
+        emotionVideos: { happy: 'dynamic_expressions/base/char_b/01_happy.webm' },
+      },
+    },
+  };
+  const ctx = createHeadlessSandbox(adapter, { autoMount: false, wandSettings: true });
+  ctx.localStorage.setItem('wand_upgrade_cfg_v1', JSON.stringify({
+    mediaBindingVersion: 'wand-assets-v1',
+    assetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@40a833d',
+    characters: {
+      角色乙: {
+        scale: 1.15,
+        emotionVideos: { happy: 'dynamic/char_b_breath_alpha.webm' },
+      },
+    },
+  }));
+  vm.runInContext(wandCode, ctx);
+  const cfg = ctx.STGalgameWand.getConfig();
+  assert.equal(cfg.assetBaseUrl, 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@648d2bc');
+  assert.equal(cfg.mediaBindingVersion, 'wand-assets-v2');
+  assert.equal(cfg.characters['角色乙'].emotionVideos.happy, 'dynamic_expressions/base/char_b/01_happy.webm');
+  assert.equal(cfg.characters['角色乙'].scale, 1.15, '应保留用户自定义缩放系数');
+});
+
+test('8. CLI init + build + --regex-json 端到端实测', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-galgame-cli-'));
+  try {
+    const cli = path.join(root, 'bin', 'st-galgame-engine.mjs');
+    execFileSync(process.execPath, [cli, 'init', tmpDir, '--preset', 'stage-only'], { stdio: 'pipe' });
+    assert.ok(fs.existsSync(path.join(tmpDir, 'adapter.js')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'skin.html')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'skin.css')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'worldbook-theater-rules.md')));
+
+    const shellOut = path.join(tmpDir, 'dist', 'shell.html');
+    const streamOut = path.join(tmpDir, 'dist', 'streaming.html');
+    const regexOut = path.join(tmpDir, 'dist', 'regex.json');
+    execFileSync(
+      process.execPath,
+      [
+        cli, 'build',
+        '--adapter', path.join(tmpDir, 'adapter.js'),
+        '--html', path.join(tmpDir, 'skin.html'),
+        '--css', path.join(tmpDir, 'skin.css'),
+        '--out', shellOut,
+        '--streaming-out', streamOut,
+        '--regex-json', regexOut,
+        '--skip-cdn-check',
+      ],
+      { stdio: 'pipe' }
+    );
+    const shell = fs.readFileSync(shellOut, 'utf8').trim();
+    assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
+    assert.ok(shell.endsWith('</html>\n```'));
+    const regexObj = JSON.parse(fs.readFileSync(regexOut, 'utf8'));
+    assert.equal(regexObj.markdownOnly, true);
+    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.1.0/dist/engine-core.js'));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('9. 开源通用 Agent Skill 合规性与零隐私/零单卡泄漏门禁', () => {
+  const skillRoot = path.join(root, 'skills', 'st-galgame-engine');
+  const skillMd = fs.readFileSync(path.join(skillRoot, 'SKILL.md'), 'utf8');
+  assert.match(skillMd, /^---\r?\nname:\s*st-galgame-engine\r?\ndescription:/, 'SKILL.md 缺少合法 YAML frontmatter');
+
+  // 验证 SKILL.md 里所有相对路径链接全部真实存在
+  const relLinks = [...skillMd.matchAll(/\]\(\.\/([^)#]+)\)/g)].map(m => m[1]);
+  assert.ok(relLinks.length >= 6, 'SKILL.md 应链接到 references/ 与 scripts/ 下的辅助文档');
+  for (const rel of relLinks) {
+    assert.ok(fs.existsSync(path.join(skillRoot, rel)), `SKILL.md 断链: ./${rel}`);
+  }
+
+  // 全仓扫描 skills/、docs/、bin/、README.md，严禁泄露个人路径或特定私有角色卡信息
+  const leakPat = /童守|warashimori|wushu|御神鉴|阳太|C:\\Users|\/Users\/zheng|Cardwright|st-galgame-theater-v2/i;
+  const checkFiles = [
+    path.join(root, 'README.md'),
+    path.join(root, 'CHANGELOG.md'),
+    path.join(root, 'CONTRIBUTING.md'),
+    path.join(root, 'bin', 'st-galgame-engine.mjs'),
+  ];
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else checkFiles.push(full);
+    }
+  };
+  walk(skillRoot);
+  walk(path.join(root, 'docs'));
+  for (const f of checkFiles) {
+    const content = fs.readFileSync(f, 'utf8');
+    const hit = content.match(leakPat);
+    assert.equal(hit, null, `开源文件含私有/单卡泄露 [${path.relative(root, f)}]: ${hit?.[0]}`);
+  }
 });

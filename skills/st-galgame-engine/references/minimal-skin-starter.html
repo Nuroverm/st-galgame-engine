@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>st-galgame-engine Starter Skin</title>
+<style id="wsTheaterStyle">
+/*__THEATER_CSS__*/
+</style>
+</head>
+<body>
+<!-- 原始剧本文本容器（SillyTavern 正则中保留 $1，纯网页调试可替换为示例剧本） -->
+<textarea id="wsTheaterRaw" style="display:none">$1</textarea>
+
+<!-- 1. 楼层小剧场外壳（若 modules.dialogueStream === false，可整体删除本区块） -->
+<div class="theater-shell" id="theaterShell">
+  <div class="theater-head">
+    <div class="theater-title">小剧场演出</div>
+    <div class="theater-head-actions">
+      <button type="button" class="theater-btn" id="wandSettingsQuickBtn">差分 · 设置</button>
+      <button type="button" class="theater-btn primary" id="playToggleBtn">播放本场剧场</button>
+    </div>
+  </div>
+  <div class="dialogue-stream" id="dialogueStream"></div>
+</div>
+
+<!-- 2. Galgame / 2.5D / Live2D 演出舞台（若只需纯舞台+自绘对话框，可保留本节点并删除 #galDialogueDock） -->
+<div class="gal-stage-root" id="galStage" style="display:none">
+  <div class="gal-bg" id="galBg"></div>
+  <div class="gal-bg-dim"></div>
+  <div class="gal-actors-layer" id="galActorsLayer">
+    <div class="gal-sprites-host" id="galSpritesHost"></div>
+    <canvas id="galL2dCanvas" class="gal-l2d-canvas"></canvas>
+  </div>
+
+  <!-- 预加载进度遮罩 -->
+  <div class="gal-preload-overlay" id="galPreloadOverlay" style="display:none">
+    <div class="gal-preload-card">
+      <div class="gal-preload-title" id="galPreloadTitle">正在加载舞台资源…</div>
+      <div class="gal-preload-bar"><div class="gal-preload-fill" id="galPreloadFill"></div></div>
+      <div class="gal-preload-sub" id="galPreloadSub">准备下载背景与角色立绘</div>
+      <button type="button" class="gal-op-btn" id="btnSkipPreload">跳过等待立即播放</button>
+    </div>
+  </div>
+
+  <!-- 内置底部对话框（若 modules.dialogueBox === false，可整体删除本区块并用自有前端监听 STGalgameEngine.on('step')） -->
+  <div class="gal-dialogue-dock" id="galDialogueDock">
+    <div class="gal-dock-avatar" id="galDockAvatar"></div>
+    <div class="gal-dialogue-card" id="galDialogueBox">
+      <div class="gal-name-row">
+        <span class="gal-nameplate" id="galNameplate">旁白</span>
+        <span class="gal-emo-pill" id="galEmoPill"></span>
+        <span class="gal-tag-pill" id="galTagPill"></span>
+      </div>
+      <div class="gal-text-content" id="galTextContent"></div>
+      <div class="gal-quick-ops" id="galQuickOps">
+        <span class="gal-step-num" id="galStepNum">1 / 1</span>
+        <button type="button" class="gal-op-btn" id="btnPrev">上一句</button>
+        <button type="button" class="gal-op-btn" id="btnAuto">自动</button>
+        <button type="button" class="gal-op-btn" id="btnSound">音效：开</button>
+        <button type="button" class="gal-op-btn" id="btnMediaMode">立绘：动态</button>
+        <button type="button" class="gal-op-btn" id="btnDrv3Mode">2.5D：开</button>
+        <button type="button" class="gal-op-btn" id="btnStageLog">回顾</button>
+        <button type="button" class="gal-op-btn" id="btnHideUi">隐藏</button>
+        <button type="button" class="gal-op-btn" id="btnToggleFullscreen">全屏</button>
+        <button type="button" class="gal-op-btn" id="btnExitStage">退出</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 剧情回顾弹窗（可选） -->
+  <div class="gal-modal-mask" id="stageLogModal" style="display:none">
+    <div class="gal-modal-panel">
+      <div class="gal-modal-head">
+        <span>本场台词回顾</span>
+        <button type="button" class="gal-op-btn" id="btnCloseStageLog">关闭</button>
+      </div>
+      <div class="gal-modal-body" id="stageLogBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 头像放大镜弹窗（可选） -->
+<div class="gal-modal-mask" id="avatarZoomModal" style="display:none">
+  <div class="gal-zoom-card">
+    <img id="avatarZoomImg" alt="" />
+    <div id="avatarZoomCaption"></div>
+  </div>
+</div>
+
+<script id="wsTheaterScript">
+/*__THEATER_SCRIPT__*/
+</script>
+</body>
+</html>

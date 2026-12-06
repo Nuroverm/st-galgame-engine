@@ -2,3 +2,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 *.log
+.graphflow/
+.tmp/
+__pycache__/
+*.pyc

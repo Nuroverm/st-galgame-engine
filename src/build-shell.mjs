@@ -14,7 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 export const DEFAULT_ENGINE_REPO = 'Nuroverm/st-galgame-engine';
-export const DEFAULT_ENGINE_REF = 'v1.0.3';
+export const DEFAULT_ENGINE_REF = 'v1.1.0';
 export const DEFAULT_CDN_HOSTS = [
   'testingcf.jsdelivr.net',
   'fastly.jsdelivr.net',
@@ -199,4 +199,35 @@ export async function buildShellRegexHtml(options = {}) {
 
 export function readStreamingTemplateHtml() {
   return fs.readFileSync(path.join(REPO_ROOT, 'dist', 'streaming-template.html'), 'utf8').replace(/\r\n/g, '\n').trim();
+}
+
+/**
+ * 生成可直接导入 SillyTavern 正则面板的标准 JSON 条目
+ */
+export function buildSillyTavernRegexJson({
+  id = 'st-galgame-theater-main',
+  scriptName = '[界面]小剧场与Galgame演出',
+  findRegex = '/<Theater[^>]*>([\\s\\S]*?)<\\/Theater>/gi',
+  replaceString,
+  markdownOnly = true,
+  promptOnly = false,
+  runOnEdit = true,
+  placement = [2],
+} = {}) {
+  if (!replaceString) throw new Error('buildSillyTavernRegexJson 必须提供 replaceString');
+  return {
+    id,
+    scriptName,
+    findRegex,
+    replaceString,
+    trimStrings: [],
+    placement,
+    disabled: false,
+    markdownOnly,
+    promptOnly,
+    runOnEdit,
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+  };
 }

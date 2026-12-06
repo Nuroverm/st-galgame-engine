@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sync dist and check guardrails
+        run: npm run build
+      - name: Verify dist matches src
+        run: git diff --exit-code dist/
+      - name: Run test suite
+        run: npm test
+      - name: Verify Python asset QC script syntax
+        run: python3 -m py_compile skills/st-galgame-engine/scripts/audit-assets.py
