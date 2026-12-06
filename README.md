@@ -1,7 +1,7 @@
 # `st-galgame-engine`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Release](https://img.shields.io/badge/release-v1.1.3-2b5f8f.svg)](./CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.2.0-2b5f8f.svg)](./CHANGELOG.md)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9.svg)](https://nuroverm.github.io/st-galgame-engine/)
 [![Zero Runtime Deps](https://img.shields.io/badge/runtime%20deps-0-3a7d5c.svg)](#目录结构)
 [![Agent Skill Included](https://img.shields.io/badge/Agent%20Skill-skills%2Fst--galgame--engine-c97a2b.svg)](#一分钟安装通用-agent-skill给所有-ai-编程助手用)
@@ -23,7 +23,7 @@
 | 模块 | 核心能力 | 可独立拆用？ |
 | :--- | :--- | :--- |
 | **脚本解析器 (`parser`)** | 解析 `{角色(表情\|位置\|动作)}台词`、`[L2D: 角色\|换装=xx\|动作]`、多 `<Theater>` 精准去串台匹配、逐句舞台快照与场景自动换装 | ✅ 纯 Headless 零 DOM 可用 |
-| **资产与三级缓存 (`assets`)** | 4 线 CDN 容灾解析、10 套表情差分与多套服装映射、`CacheStorage → IndexedDB → Memory` 三级持久化缓存、**同仓库旧 SHA 缓存自动升级 + `mediaBindingVersion` 防旧缓存劫持** | ✅ 纯 Headless 零 DOM 可用 |
+| **资产与三级缓存 (`assets`)** | 4 线 CDN 容灾解析、**远程可编辑 `assets-manifest.json` 在线热更新（改云端 JSON 即全玩家换图床/加换装，无需重导卡）**、10 套表情差分与多套服装映射、`CacheStorage → IndexedDB → Memory` 三级持久化缓存、`mediaBindingVersion` 防旧缓存劫持 | ✅ 纯 Headless 零 DOM 可用 |
 | **WebAudio 合成音效 (`audio`)** | 零外部音频文件依赖的打字音节声、2.5D 纸片翻动音效、镜头推拉声、海浪/雨声/室内环境音 | ✅ 纯 Headless 零 DOM 可用 |
 | **楼层小剧场 (`dialogueStream`)** | 楼层对话流、表情徽章、角色标签、头像放大镜、昼夜响应 | ✅ 设为 `false` 后完全不需要 `#dialogueStream` |
 | **2.5D / Live2D 演出舞台 (`stage`)** | 弹丸论破 V3 2.5D 纸片演出（`drv3Mode`）、动态透明 WebM ↔ 静态透明 PNG 一键切换（`mediaMode`）、Live2D（PixiJS）、Portal 全屏穿透、桌面与手机竖屏/矮横屏适配 | ✅ 可隐藏内置对话框，只留背景+立绘舞台 |
@@ -52,17 +52,17 @@ npx skills add Nuroverm/st-galgame-engine
 
 ## 快速引入（固定不可变 Tag，4 线 jsDelivr 容灾）
 
-生产环境请始终锁定不可变 Tag（如 **`@v1.1.3`**），避免上游更新意外影响旧卡：
+生产环境请始终锁定不可变 Tag（如 **`@v1.2.0`**），避免上游更新意外影响旧卡：
 
 - **引擎主内核**（~231 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/engine-core.js`
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/engine-core.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
 - **独立差分鉴赏 & 换装设置插件**（~50 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/wand-settings.js`
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/wand-settings.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
-- **官方原生 6 套开箱即用风格模板 & 实时预览台（v1.1.3 新增 5 套成品皮肤，直接复用 / 支持 AI 按 Token 秒二创）**：
-  - 默认骨架：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/default-shell.html`
-  - 实时 6 主题预览台：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/preview-workbench.html`
+- **官方原生 6 套开箱即用风格模板 & 实时预览台（v1.2.0 新增 5 套成品皮肤，直接复用 / 支持 AI 按 Token 秒二创）**：
+  - 默认骨架：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/default-shell.html`
+  - 实时 6 主题预览台：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/preview-workbench.html`
   - 单文件直连主题 CSS（每套均完整打包 `ZONE B` 引擎排版与手机横竖屏防切头安全契约，直接替换 `<link>` 或 `--theme <name>` 即可切换）：
 
 | 主题名 (`--theme`) | 风格定位 | 视觉特点 | 直连 CDN 样式文件 |
@@ -94,7 +94,7 @@ node bin/st-galgame-engine.mjs init ./my-frontend --preset full --theme cyberpun
 node bin/st-galgame-engine.mjs build \
   --adapter ./my-frontend/adapter.js \
   --theme washi \
-  --ref v1.1.3 \
+  --ref v1.2.0 \
   --out ./my-frontend/dist/theater-cdn-shell.html \
   --regex-json ./my-frontend/dist/regex-theater.json \
   --preview-out ./my-frontend/dist/preview.html
@@ -104,7 +104,7 @@ node bin/st-galgame-engine.mjs build \
   --adapter ./my-frontend/adapter.js \
   --html ./my-frontend/skin.html \
   --css ./my-frontend/skin.css \
-  --ref v1.1.3 \
+  --ref v1.2.0 \
   --out ./my-frontend/dist/theater-cdn-shell.html \
   --streaming-out ./my-frontend/dist/theater-streaming.html \
   --regex-json ./my-frontend/dist/regex-theater.json

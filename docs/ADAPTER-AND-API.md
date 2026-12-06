@@ -54,7 +54,9 @@ window.__THEATER_ADAPTER__ = {
   cacheName: 'mycard-assets-v1',           // CacheStorage 名称
   idbName: 'mycard-assets-idb-v1',         // IndexedDB 名称
 
-  // === 图床 / 资源根路径 ===
+  // === 图床 / 远程 JSON 清单在线热更新（v1.2.0+ 推荐）===
+  assetManifestUrl: 'https://你的账号.github.io/你的图床仓/assets-manifest.json', // 支持单链接或镜像数组，改云端 JSON 即可全玩家热更新，无需重导角色卡
+  autoSyncManifest: true,                  // 默认 true：启动时后台静默同步，断网自动用下方本地配置兜底
   defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/你的账号/你的图床仓@tag',
 
   // === 舞台构图与角色规则 ===
@@ -168,7 +170,7 @@ window.__THEATER_ADAPTER__ = {
 加载 `dist/engine-core.js` 后自动暴露 `window.STGalgameEngine`。
 
 ### 3.1 基础信息
-- `STGalgameEngine.version` → `'1.1.3'`
+- `STGalgameEngine.version` → `'1.2.0'`
 - `STGalgameEngine.adapterId` → 当前 `ADAPTER.id`
 - `STGalgameEngine.modules` → 生效后的模块开关对象
 
@@ -189,6 +191,7 @@ window.__THEATER_ADAPTER__ = {
 - `assets.ensureLocal(url)` → 异步经过 `Memory → CacheStorage → IndexedDB → Network` 获取本地 Blob URL。
 - `assets.preloadScene(startIndex, { staticOnly })` → 预热本场戏涉及的立绘与换装资源。
 - `assets.clearCache()` → 清空本作品对应的本地缓存。
+- `assets.getManifestUrl()` / `assets.applyManifest(manifestObj)` / `assets.syncManifest(url)` → 读取、应用或从云端 `assets-manifest.json` 在线热更新图床基址、立绘/换装/表情映射与背景表（同步触发 `manifestUpdated` 与 `configSync` 事件）。
 
 ### 3.4 合成音效与环境音：`STGalgameEngine.audio`（零 DOM 可调用）
 - `audio.playTypeTick(speakerName)` → 播放打字机音节滴答声（按角色音色微调频率）。
@@ -234,12 +237,13 @@ window.__THEATER_ADAPTER__ = {
 
 `dist/wand-settings.js` **零依赖 `engine-core.js`**，可以单独加载，暴露 `window.STGalgameWand`：
 
-- `STGalgameWand.version` → `'1.1.3'`
+- `STGalgameWand.version` → `'1.2.0'`
 - `STGalgameWand.open(opts)` → 打开差分鉴赏 & 换装设置弹窗（基于 `#st-theater-wand-settings-host` 作用域样式隔离，不会污染你页面 CSS）。
 - `STGalgameWand.close()` → 关闭弹窗。
 - `STGalgameWand.mount()` → 手动挂载魔杖菜单入口与快捷按钮（当 `modules.autoMount === false` 时可按需手动调用）。
 - `STGalgameWand.resolvePreview({ charName, formKey, outfitKey, exprKey, mediaMode, assetBase })` → 纯函数解析指定角色/形态/服饰/表情的预览资源路径，返回 `{ raw, url, charName, formKey, outfitKey, exprKey, mediaMode }`（适合自定义图鉴前端直接复用差分映射，无需打开弹窗）。
 - `STGalgameWand.getConfig()` / `STGalgameWand.saveConfig(cfg)` → 读写资源覆盖配置，保存时自动广播 `ADAPTER.syncEvent`。
+- `STGalgameWand.applyManifest(obj)` / `STGalgameWand.syncManifest(url)` → 独立差分模式也原生支持在线拉取 `assets-manifest.json` 热更新。
 - `STGalgameWand.getPrefs()` / `STGalgameWand.savePrefs(prefs)` → 读写演出偏好。
 
 ---
@@ -281,7 +285,7 @@ import { buildShellRegexHtml, buildShellHtmlDoc } from '../st-galgame-engine/src
 const regex5Html = await buildShellRegexHtml({
   mode: 'cdn',                                   // 默认 'cdn' 瘦壳；传 'inline' 生成离线单文件兜底版
   engineRepo: 'Nuroverm/st-galgame-engine',
-  engineRef: 'v1.1.3',                           // 锁定不可变 Tag
+  engineRef: 'v1.2.0',                           // 锁定不可变 Tag
   theme: 'cyberpunk',                            // 可选：省略 htmlPath/cssPath 时直接选用 6 套内置成品主题（default | cyberpunk | washi | retro-rpg | cinema | frosted-glass）
   adapterPath: './frontend/my-adapter.js',
   // cssPath: './frontend/my-skin.css',          // 如需自定义皮肤再传，覆盖 theme

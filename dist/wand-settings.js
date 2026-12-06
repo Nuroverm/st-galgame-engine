@@ -220,6 +220,154 @@
     } catch (_) {}
   }
 
+  function expandManifestUrls(urlOrList) {
+    const rawList = Array.isArray(urlOrList) ? urlOrList : (urlOrList ? [urlOrList] : []);
+    const out = [];
+    const seen = new Set();
+    const pushUrl = (u) => {
+      const s = String(u || '').trim();
+      if (!s || seen.has(s)) return;
+      seen.add(s);
+      out.push(s);
+    };
+    const jsdHosts = ['testingcf.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'cdn.jsdelivr.net'];
+    for (const item of rawList) {
+      const s = String(item || '').trim();
+      if (!s) continue;
+      pushUrl(s);
+      const m = s.match(/^https:\/\/(?:testingcf|fastly|gcore|cdn)\.jsdelivr\.net(\/gh\/.+)$/i);
+      if (m) {
+        for (const h of jsdHosts) pushUrl('https://' + h + m[1]);
+      }
+    }
+    return out;
+  }
+
+  function applyManifestForAdapter(hw, adapter, manifest, opts) {
+    const o = opts || {};
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+      return { ok: false, reason: 'invalid-manifest' };
+    }
+    const cfg = loadMediaConfig(hw, adapter);
+    const nextBase = String(manifest.assetBaseUrl || manifest.defaultAssetBaseUrl || '').trim().replace(/\/+$/, '');
+    const nextVer = String(manifest.mediaBindingVersion || manifest.version || '').trim();
+    const nextManifestUrl = typeof o.manifestUrl === 'string' ? o.manifestUrl.trim() : '';
+
+    if (nextBase) {
+      adapter.defaultAssetBaseUrl = nextBase;
+      cfg.assetBaseUrl = nextBase;
+    }
+    if (nextVer) {
+      adapter.mediaBindingVersion = nextVer;
+      cfg.mediaBindingVersion = nextVer;
+      cfg.manifestVersion = nextVer;
+    }
+    if (nextManifestUrl) {
+      cfg.assetManifestUrl = nextManifestUrl;
+    }
+    if (Array.isArray(manifest.backdrops)) adapter.backdrops = JSON.parse(JSON.stringify(manifest.backdrops));
+    if (Array.isArray(manifest.autoOutfitRules)) adapter.autoOutfitRules = JSON.parse(JSON.stringify(manifest.autoOutfitRules));
+    if (manifest.avatarColors && typeof manifest.avatarColors === 'object') {
+      adapter.avatarColors = Object.assign({}, adapter.avatarColors || {}, manifest.avatarColors);
+    }
+    if (manifest.circleTags && typeof manifest.circleTags === 'object') {
+      adapter.circleTags = Object.assign({}, adapter.circleTags || {}, manifest.circleTags);
+    }
+    if (Array.isArray(manifest.characterGroups)) adapter.characterGroups = JSON.parse(JSON.stringify(manifest.characterGroups));
+    if (Array.isArray(manifest.outfitItems)) adapter.outfitItems = JSON.parse(JSON.stringify(manifest.outfitItems));
+
+    const remoteChars = (manifest.characters && typeof manifest.characters === 'object')
+      ? manifest.characters
+      : ((manifest.presetCharacters && typeof manifest.presetCharacters === 'object') ? manifest.presetCharacters : null);
+    if (remoteChars) {
+      adapter.presetCharacters = adapter.presetCharacters || {};
+      cfg.characters = cfg.characters || {};
+      const mediaFields = ['avatar', 'sprite', 'dynamicVideo', 'live2dUrl', 'l2dModelUrl', 'emotionAvatars', 'emotionSprites', 'emotionVideos', 'outfits', 'defaultOutfitOnly', 'color', 'mediaBindingVersion'];
+      const defaultOnlyFields = ['heightCm', 'scale', 'spriteScale', 'videoScale', 'offsetX', 'offsetY'];
+      for (const [name, incoming] of Object.entries(remoteChars)) {
+        if (!incoming || typeof incoming !== 'object') continue;
+        const cloned = JSON.parse(JSON.stringify(incoming));
+        adapter.presetCharacters[name] = Object.assign({}, adapter.presetCharacters[name] || {}, cloned);
+        const ch = cfg.characters[name] || {};
+        for (const f of mediaFields) {
+          if (Object.prototype.hasOwnProperty.call(cloned, f)) {
+            ch[f] = JSON.parse(JSON.stringify(cloned[f]));
+          }
+        }
+        for (const f of defaultOnlyFields) {
+          if (ch[f] === undefined && Object.prototype.hasOwnProperty.call(cloned, f)) {
+            ch[f] = cloned[f];
+          }
+        }
+        if (nextVer) ch.mediaBindingVersion = nextVer;
+        cfg.characters[name] = ch;
+      }
+    }
+    if (o.persist !== false) {
+      saveMediaConfig(hw, adapter, cfg);
+      emitSync(hw, adapter);
+    }
+    return {
+      ok: true,
+      version: nextVer,
+      assetBaseUrl: cfg.assetBaseUrl || '',
+      manifestUrl: nextManifestUrl || cfg.assetManifestUrl || '',
+      manifest
+    };
+  }
+
+  async function syncManifestForAdapter(hw, adapter, urlOverride, opts) {
+    const o = opts || {};
+    const cfg = loadMediaConfig(hw, adapter);
+    const rawTarget = urlOverride !== undefined ? urlOverride : (cfg.assetManifestUrl || adapter.assetManifestUrl);
+    const urls = expandManifestUrls(rawTarget);
+    if (!urls.length) return { ok: false, reason: 'no-manifest-url' };
+    if (typeof fetch !== 'function') return { ok: false, reason: 'no-fetch' };
+    const primaryUrl = urls[0];
+    let lastReason = 'fetch-failed';
+    for (const cand of urls) {
+      try {
+        let reqUrl = cand;
+        if (o.noCache !== false && /^https?:\/\//i.test(cand)) {
+          reqUrl = cand + (cand.includes('?') ? '&' : '?') + '_st_m=' + Date.now();
+        }
+        const res = await fetch(reqUrl, { cache: 'no-store' });
+        if (!res || !res.ok) {
+          lastReason = 'http-' + (res ? res.status : 0);
+          continue;
+        }
+        const data = await res.json();
+        const applied = applyManifestForAdapter(hw, adapter, data, {
+          manifestUrl: primaryUrl,
+          persist: o.persist !== false
+        });
+        if (applied.ok) return Object.assign({ sourceUrl: cand }, applied);
+        lastReason = applied.reason || 'invalid-manifest';
+      } catch (err) {
+        lastReason = String((err && err.message) || err || 'network-error');
+      }
+    }
+    return { ok: false, reason: lastReason };
+  }
+
+  function buildExportManifest(hw, adapter) {
+    const cfg = loadMediaConfig(hw, adapter);
+    return {
+      schemaVersion: 1,
+      mediaBindingVersion: cfg.mediaBindingVersion || adapter.mediaBindingVersion || ('v-' + new Date().toISOString().slice(0, 10)),
+      assetBaseUrl: cfg.assetBaseUrl || adapter.defaultAssetBaseUrl || '',
+      defaultBackdropId: adapter.defaultBackdropId || '',
+      defaultBackdrop: adapter.defaultBackdrop || '',
+      backdrops: adapter.backdrops || [],
+      autoOutfitRules: adapter.autoOutfitRules || [],
+      avatarColors: adapter.avatarColors || {},
+      circleTags: adapter.circleTags || {},
+      characterGroups: adapter.characterGroups || [],
+      outfitItems: adapter.outfitItems || [],
+      characters: adapter.presetCharacters || {}
+    };
+  }
+
   function emitSync(hw, adapter) {
     const evName = adapter.syncEvent || 'st:galgame-config-updated';
     try {
@@ -406,31 +554,36 @@
 
     const adapter = getAdapter(hw);
     const mediaCfg = loadMediaConfig(hw, adapter);
-    const presets = adapter.presetCharacters || {};
+    let presets = adapter.presetCharacters || {};
+    let groups = [];
 
-    // 构建去重后的标准角色分组列表
-    const seenPresetObjs = new Set();
-    const groups = [];
-    const listedNames = new Set();
-    resolveCanonicalGroups(adapter).forEach(function (g) {
-      const valid = [];
-      g.names.forEach(function (n) {
-        if (presets[n]) {
-          valid.push(n);
-          listedNames.add(n);
-          seenPresetObjs.add(presets[n]);
-        }
+    function rebuildGroups() {
+      presets = adapter.presetCharacters || {};
+      const seenPresetObjs = new Set();
+      const nextGroups = [];
+      const listedNames = new Set();
+      resolveCanonicalGroups(adapter).forEach(function (g) {
+        const valid = [];
+        g.names.forEach(function (n) {
+          if (presets[n]) {
+            valid.push(n);
+            listedNames.add(n);
+            seenPresetObjs.add(presets[n]);
+          }
+        });
+        if (valid.length) nextGroups.push({ label: g.label, names: valid });
       });
-      if (valid.length) groups.push({ label: g.label, names: valid });
-    });
-    const extraNames = [];
-    Object.keys(presets).forEach(function (n) {
-      if (listedNames.has(n)) return;
-      if (seenPresetObjs.has(presets[n])) return;
-      seenPresetObjs.add(presets[n]);
-      extraNames.push(n);
-    });
-    if (extraNames.length) groups.push({ label: '其余角色', names: extraNames });
+      const extraNames = [];
+      Object.keys(presets).forEach(function (n) {
+        if (listedNames.has(n)) return;
+        if (seenPresetObjs.has(presets[n])) return;
+        seenPresetObjs.add(presets[n]);
+        extraNames.push(n);
+      });
+      if (extraNames.length) nextGroups.push({ label: '其余角色', names: extraNames });
+      groups = nextGroups;
+    }
+    rebuildGroups();
 
     const firstChar = (groups[0] && groups[0].names[0]) || Object.keys(presets)[0] || '';
 
@@ -445,6 +598,7 @@
       prefs: loadPrefs(hw),
       muted: isSoundMuted(hw),
       assetBase: mediaCfg.assetBaseUrl || adapter.defaultAssetBaseUrl || '',
+      manifestUrl: mediaCfg.assetManifestUrl || (Array.isArray(adapter.assetManifestUrl) ? adapter.assetManifestUrl[0] : (adapter.assetManifestUrl || '')),
       toast: ''
     };
 
@@ -594,16 +748,30 @@
 
     function renderAssetsTab() {
       const totalChars = groups.reduce(function (acc, g) { return acc + g.names.length; }, 0);
-      return '<div class="card">' +
-        '<div class="card-title">图床基址与适配器</div>' +
-        '<div class="row-sub">适配器：<strong>' + escHtml(adapter.id || 'generic') + '</strong> ｜ 标准角色：<strong>' + totalChars + ' 位</strong> ｜ 场景预设：<strong>' + ((adapter.backdrops && adapter.backdrops.length) || 0) + ' 处</strong></div>' +
-        '<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">' +
-          '<label style="font-size:12px;color:#6b6154;font-weight:700;">静态与动态资源基址（assetBaseUrl）</label>' +
-          '<input type="text" id="inpAssetBase" value="' + escHtml(ui.assetBase) + '" placeholder="' + escHtml(adapter.assetPlaceholder || 'https://testingcf.jsdelivr.net/gh/<user>/<assets-repo>@<ref>') + '" />' +
+      return '<div class="settings-grid">' +
+        '<div class="card">' +
+          '<div class="card-title">图床基址与适配器</div>' +
+          '<div class="row-sub">适配器：<strong>' + escHtml(adapter.id || 'generic') + '</strong> ｜ 标准角色：<strong>' + totalChars + ' 位</strong> ｜ 场景预设：<strong>' + ((adapter.backdrops && adapter.backdrops.length) || 0) + ' 处</strong></div>' +
+          '<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">' +
+            '<label style="font-size:12px;color:#6b6154;font-weight:700;">静态与动态资源基址（assetBaseUrl）</label>' +
+            '<input type="text" id="inpAssetBase" value="' + escHtml(ui.assetBase) + '" placeholder="' + escHtml(adapter.assetPlaceholder || 'https://testingcf.jsdelivr.net/gh/<user>/<assets-repo>@<ref>') + '" />' +
+          '</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">' +
+            '<button type="button" class="btn btn-primary" data-action="save-base">保存并热更新小剧场</button>' +
+            '<button type="button" class="btn" data-action="reset-base">恢复默认图床地址</button>' +
+          '</div>' +
         '</div>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">' +
-          '<button type="button" class="btn btn-primary" data-action="save-base">保存并热更新小剧场</button>' +
-          '<button type="button" class="btn" data-action="reset-base">恢复默认图床地址</button>' +
+        '<div class="card">' +
+          '<div class="card-title">远程 JSON 清单在线热更新</div>' +
+          '<div class="row-sub">将图床链接、立绘/换装/表情路径与场景表存成在线 <span class="mono">assets-manifest.json</span>，改云端 JSON 即可全玩家热更新，无需重导角色卡。</div>' +
+          '<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">' +
+            '<label style="font-size:12px;color:#6b6154;font-weight:700;">远程清单地址（assetManifestUrl）</label>' +
+            '<input type="text" id="inpManifestUrl" value="' + escHtml(ui.manifestUrl) + '" placeholder="https://<user>.github.io/<assets-repo>/assets-manifest.json" />' +
+          '</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">' +
+            '<button type="button" class="btn btn-primary" data-action="sync-manifest">立即拉取 JSON 热更新</button>' +
+            '<button type="button" class="btn" data-action="export-manifest">导出当前配置为 JSON</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
     }
@@ -779,6 +947,48 @@
         ui.toast = '已恢复默认图床地址。';
         render();
       });
+
+      modalRoot.querySelector('[data-action="sync-manifest"]')?.addEventListener('click', async function () {
+        const inp = modalRoot.querySelector('#inpManifestUrl');
+        const nextUrl = inp ? inp.value.trim() : '';
+        ui.manifestUrl = nextUrl;
+        if (!nextUrl) {
+          ui.toast = '请先填写远程 assets-manifest.json 链接。';
+          render();
+          return;
+        }
+        ui.toast = '正在拉取远程 JSON 图床清单…';
+        render();
+        const res = await syncManifestForAdapter(hw, adapter, nextUrl, { noCache: true });
+        if (res && res.ok) {
+          rebuildGroups();
+          if (!presets[ui.charName]) ui.charName = (groups[0] && groups[0].names[0]) || Object.keys(presets)[0] || '';
+          ui.assetBase = res.assetBaseUrl || ui.assetBase;
+          ui.toast = '热更新成功！当前图床版本：' + (res.version || 'latest');
+        } else {
+          ui.toast = '拉取失败（' + String((res && res.reason) || '网络异常') + '），已保留本地配置。';
+        }
+        render();
+      });
+
+      modalRoot.querySelector('[data-action="export-manifest"]')?.addEventListener('click', function () {
+        try {
+          const obj = buildExportManifest(hw, adapter);
+          const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'assets-manifest.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+          ui.toast = '已导出 assets-manifest.json，可直接上传到 GitHub Pages / R2 开启热更新。';
+        } catch (err) {
+          ui.toast = '导出失败：' + String((err && err.message) || err);
+        }
+        render();
+      });
     }
 
     render();
@@ -890,7 +1100,7 @@
 
   // 公开独立差分与设置插件 API（无需小剧场、无需舞台即可单独调用！）
   window.STGalgameWand = {
-    version: '1.1.3',
+    version: '1.2.0',
     mount: () => mountWandEntry(),
     open: (opts) => safeOpenSettingsModal(opts),
     close: () => {
@@ -913,6 +1123,16 @@
       const adapter = getAdapter(hw);
       saveMediaConfig(hw, adapter, cfg);
       emitSync(hw, adapter);
+    },
+    applyManifest: (manifest, opts) => {
+      const hw = getHostWin();
+      const adapter = getAdapter(hw);
+      return applyManifestForAdapter(hw, adapter, manifest, opts);
+    },
+    syncManifest: (url, opts) => {
+      const hw = getHostWin();
+      const adapter = getAdapter(hw);
+      return syncManifestForAdapter(hw, adapter, url, opts);
     },
     getPrefs: () => loadPrefs(getHostWin()),
     savePrefs: (p) => savePrefs(getHostWin(), p)

@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "mediaBindingVersion": "2026-12-07-v1",
+  "assetBaseUrl": "https://testingcf.jsdelivr.net/gh/YOUR_USER/YOUR_ASSETS_REPO@COMMIT_SHA",
+  "defaultBackdropId": "bg_default",
+  "defaultBackdrop": "backgrounds/bg_default.jpg",
+  "backdrops": [
+    {
+      "id": "bg_default",
+      "name": "日常街道",
+      "file": "backgrounds/bg_default.jpg",
+      "keywords": ["街道", "广场", "公园"],
+      "atmosphere": "none"
+    },
+    {
+      "id": "bg_beach",
+      "name": "海边沙滩",
+      "file": "backgrounds/bg_beach.jpg",
+      "keywords": ["海滩", "海岸", "沙滩", "码头"],
+      "atmosphere": "sea"
+    },
+    {
+      "id": "bg_room",
+      "name": "室内房间",
+      "file": "backgrounds/bg_room.jpg",
+      "keywords": ["房间", "客厅", "教室", "书房"],
+      "atmosphere": "indoor"
+    }
+  ],
+  "autoOutfitRules": [
+    {
+      "outfit": "泳装",
+      "keywords": ["海滩", "沙滩", "泳池", "下水"]
+    },
+    {
+      "outfit": "常服",
+      "pattern": "(商店街|咖啡馆)",
+      "midPattern": "(换上常服|便服)"
+    }
+  ],
+  "avatarColors": {
+    "主角": "#2b5f8f",
+    "星野葵": "#3a7d6c"
+  },
+  "circleTags": {
+    "主角": "主角",
+    "星野葵": "搭档"
+  },
+  "characterGroups": [
+    {
+      "label": "主要角色",
+      "names": ["主角", "星野葵"]
+    }
+  ],
+  "outfitItems": [
+    { "key": "default", "label": "默认常装" },
+    { "key": "泳装", "label": "海边泳装" }
+  ],
+  "characters": {
+    "主角": {
+      "color": "#2b5f8f",
+      "heightCm": 175,
+      "scale": 1.0,
+      "spriteScale": 1.0,
+      "videoScale": 1.0,
+      "sprite": "sprites/hero.png",
+      "dynamicVideo": "dynamic/hero_breath_alpha.webm",
+      "avatar": "avatars/hero.webp",
+      "emotionSprites": {
+        "breath": "sprites/hero.png",
+        "happy": "expressions/base/hero/01_happy.png",
+        "shy": "expressions/base/hero/02_shy.png",
+        "serious": "expressions/base/hero/03_serious.png",
+        "surprised": "expressions/base/hero/04_surprised.png",
+        "sweat": "expressions/base/hero/05_sweat.png",
+        "angry": "expressions/base/hero/06_angry.png",
+        "sad": "expressions/base/hero/07_sad.png",
+        "smug": "expressions/base/hero/08_smug.png",
+        "closed": "expressions/base/hero/09_closed.png"
+      },
+      "emotionVideos": {
+        "breath": "dynamic/hero_breath_alpha.webm",
+        "happy": "dynamic_expressions/base/hero/01_happy.webm"
+      },
+      "emotionAvatars": {
+        "breath": "avatars/hero.webp",
+        "happy": "avatars_expressions/base/hero/01_happy.webp"
+      },
+      "outfits": {}
+    },
+    "星野葵": {
+      "color": "#3a7d6c",
+      "heightCm": 168,
+      "scale": 0.96,
+      "spriteScale": 0.96,
+      "videoScale": 0.96,
+      "sprite": "sprites/partner.png",
+      "dynamicVideo": "dynamic/partner_breath_alpha.webm",
+      "avatar": "avatars/partner.webp",
+      "emotionSprites": {
+        "breath": "sprites/partner.png",
+        "happy": "expressions/base/partner/01_happy.png"
+      },
+      "outfits": {
+        "泳装": {
+          "sprite": "outfits/swim/partner.png",
+          "dynamicVideo": "dynamic_outfits/swim/partner_breath_alpha.webm",
+          "avatar": "avatars_outfits/swim/partner.webp",
+          "emotionSprites": {
+            "breath": "outfits/swim/partner.png",
+            "happy": "expressions/outfits/swim/partner/01_happy.png"
+          }
+        }
+      }
+    }
+  }
+}

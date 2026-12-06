@@ -2,6 +2,16 @@
 
 All notable changes to `st-galgame-engine` are documented in this file.
 
+## [1.2.0] - 2026-12-07
+
+### Added
+- **Editable Remote JSON Asset Manifest & Online Hot-Update (`assetManifestUrl` / `assets-manifest.json`)**:
+  - True 3-tier separation: **Engine Runtime** (`@v1.2.0` CDN) × **Card Thin Shell** (`adapter.js` with `assetManifestUrl` + offline fallback) × **Editable Cloud Asset Manifest** (`assets-manifest.json` on GitHub Pages / Cloudflare R2 / Gist).
+  - `engine-core.js` automatically syncs `assetManifestUrl` in the background (with `no-store` cache-busting, automatic 4-mirror jsDelivr fallback, and graceful offline fallback), hot-updating `assetBaseUrl`, `backdrops`, `autoOutfitRules`, and `characters` (sprites, outfits, 10 expressions, dynamic WebMs, avatars) while preserving user-customized `scale`/`offsetX`/`offsetY`.
+  - Exposed `STGalgameEngine.assets.syncManifest()`, `.applyManifest()`, `.getManifestUrl()`, `manifestUpdated` event, and standalone `STGalgameWand.syncManifest()` / `.applyManifest()`.
+  - Added **「远程 JSON 清单在线热更新」** panel inside `wand-settings.js` (paste URL → 1-click hot-update, plus 1-click export current config to `assets-manifest.json`).
+  - Added dedicated Skill guide [`skills/st-galgame-engine/references/asset-hosting-and-hot-update.md`](./skills/st-galgame-engine/references/asset-hosting-and-hot-update.md) + starter template [`assets-manifest.example.json`](./skills/st-galgame-engine/references/assets-manifest.example.json); `cli init` now scaffolds `assets-manifest.json` automatically.
+
 ## [1.1.3] - 2026-12-07
 
 ### Fixed

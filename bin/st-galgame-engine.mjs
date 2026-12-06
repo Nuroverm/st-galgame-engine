@@ -7,12 +7,12 @@
  *     List all built-in ready-to-use native themes (default, cyberpunk, washi, retro-rpg, cinema, frosted-glass).
  *
  *   init <dir> [--preset full|stage-only|wand-only|headless] [--theme <name>]
- *     Scaffold a frontend starter (adapter.js, skin.html, skin.css, preview.html, worldbook-theater-rules.md).
+ *     Scaffold a frontend starter (adapter.js, assets-manifest.json, skin.html, skin.css, preview.html, worldbook-theater-rules.md).
  *
  *   build --adapter <file> --out <file>
  *         [--theme default|cyberpunk|washi|retro-rpg|cinema|frosted-glass]
  *         [--html <file>] [--css <file>]
- *         [--mode cdn|inline] [--repo Nuroverm/st-galgame-engine] [--ref v1.1.3]
+ *         [--mode cdn|inline] [--repo Nuroverm/st-galgame-engine] [--ref v1.2.0]
  *         [--asset-base <url>] [--modules <json>] [--regex-json <file>]
  *         [--streaming-out <file>] [--preview-out <file>] [--skip-cdn-check]
  *     Compile a SillyTavern single-fence HTML shell with all 5 safety guardrails
@@ -46,7 +46,7 @@ const PRESET_MODULES = {
 };
 
 function printUsage() {
-  console.log(`st-galgame-engine CLI (v1.1.3)
+  console.log(`st-galgame-engine CLI (v1.2.0)
 
 Usage:
   st-galgame-engine themes
@@ -97,6 +97,7 @@ function cmdInit(positional, flags) {
   fs.mkdirSync(targetDir, { recursive: true });
 
   fs.copyFileSync(path.join(REF_DIR, 'adapter-template.js'), path.join(targetDir, 'adapter.js'));
+  fs.copyFileSync(path.join(REF_DIR, 'assets-manifest.example.json'), path.join(targetDir, 'assets-manifest.json'));
   fs.copyFileSync(path.join(DEFAULT_THEME_DIR, 'shell.html'), path.join(targetDir, 'skin.html'));
   fs.writeFileSync(path.join(targetDir, 'skin.css'), themeCss + '\n', 'utf8');
   fs.copyFileSync(path.join(DEFAULT_THEME_DIR, 'preview-workbench.html'), path.join(targetDir, 'preview.html'));
@@ -130,7 +131,7 @@ function cmdInit(positional, flags) {
   };
   fs.writeFileSync(path.join(targetDir, 'engine.config.json'), JSON.stringify(configMeta, null, 2) + '\n', 'utf8');
   console.log(`Initialized st-galgame-engine [preset=${preset}, theme=${theme}] starter in: ${targetDir}`);
-  console.log('Files created: adapter.js, skin.html, skin.css, preview.html, preview-stage.html, worldbook-theater-rules.md, engine.config.json');
+  console.log('Files created: adapter.js, assets-manifest.json, skin.html, skin.css, preview.html, preview-stage.html, worldbook-theater-rules.md, engine.config.json');
 }
 
 async function cmdBuild(flags) {

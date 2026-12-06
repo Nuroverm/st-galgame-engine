@@ -104,7 +104,7 @@ test('3. 纯 Headless 模式实测（无需小剧场、无需对话框、零DOM�
   });
   vm.runInContext(coreCode, ctx);
   assert.ok(ctx.STGalgameEngine, '未暴露 window.STGalgameEngine');
-  assert.equal(ctx.STGalgameEngine.version, '1.1.3');
+  assert.equal(ctx.STGalgameEngine.version, '1.2.0');
   const parsed = ctx.STGalgameEngine.parser.parseScript(
     '阳光洒在海滩上。\n[L2D: 艾琳 | 左 | 进场]\n{艾琳(开心|跳一下)} 今天海风真舒服！'
   );
@@ -142,7 +142,7 @@ test('4. 独立 Wand 模式实测（不加载 engine-core，暴露 resolvePrevie
   const ctx = createHeadlessSandbox(adapter, { autoMount: false, wandSettings: true });
   vm.runInContext(wandCode, ctx);
   assert.ok(ctx.STGalgameWand, '未暴露 window.STGalgameWand');
-  assert.equal(ctx.STGalgameWand.version, '1.1.3');
+  assert.equal(ctx.STGalgameWand.version, '1.2.0');
   assert.equal(typeof ctx.STGalgameWand.open, 'function');
   assert.equal(typeof ctx.STGalgameWand.mount, 'function');
   assert.equal(typeof ctx.STGalgameWand.getConfig, 'function');
@@ -162,7 +162,7 @@ test('5. buildShellRegexHtml & buildSillyTavernRegexJson 护栏实测', async ()
   });
   assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
   assert.ok(shell.endsWith('</html>\n```'));
-  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.1.3/dist/engine-core.js'));
+  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.2.0/dist/engine-core.js'));
   assert.ok(shell.includes('"dialogueStream":false'));
   assert.ok(shell.includes('"dialogueBox":false'));
   assert.ok(shell.length < 6000, '瘦壳体积应极小');
@@ -240,6 +240,7 @@ test('8. CLI init + build + --regex-json 端到端实测', () => {
     const cli = path.join(root, 'bin', 'st-galgame-engine.mjs');
     execFileSync(process.execPath, [cli, 'init', tmpDir, '--preset', 'stage-only'], { stdio: 'pipe' });
     assert.ok(fs.existsSync(path.join(tmpDir, 'adapter.js')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'assets-manifest.json')));
     assert.ok(fs.existsSync(path.join(tmpDir, 'skin.html')));
     assert.ok(fs.existsSync(path.join(tmpDir, 'skin.css')));
     assert.ok(fs.existsSync(path.join(tmpDir, 'preview.html')));
@@ -271,7 +272,7 @@ test('8. CLI init + build + --regex-json 端到端实测', () => {
     assert.ok(fs.existsSync(previewOut), '未生成预览工作台 HTML');
     const regexObj = JSON.parse(fs.readFileSync(regexOut, 'utf8'));
     assert.equal(regexObj.markdownOnly, true);
-    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.1.3/dist/engine-core.js'));
+    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.2.0/dist/engine-core.js'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -375,4 +376,84 @@ test('10. 6 套内置成品风格模板（dist/themes/*.css + CLI themes / init 
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('11. 远程可编辑 assets-manifest.json 在线热更新实测（engine-core + wand-settings + 断网优雅降级）', async () => {
+  const remoteManifest = {
+    schemaVersion: 1,
+    mediaBindingVersion: 'hotfix-2026-12-07-v2',
+    assetBaseUrl: 'https://assets.example.test/v2',
+    backdrops: [
+      { id: 'shrine', name: '夏日祭典神社', file: 'bg/shrine_night.jpg', keywords: ['祭典', '神社'], atmosphere: 'indoor' }
+    ],
+    autoOutfitRules: [{ outfit: '祭典服', keywords: ['祭典', '烟花'] }],
+    characters: {
+      艾琳: {
+        sprite: 'sprites/erin_v2.png',
+        emotionSprites: { happy: 'expr/erin_happy_v2.png' },
+        outfits: { 祭典服: { sprite: 'outfits/erin_festival.png', emotionSprites: { happy: 'expr/erin_fest_happy.png' } } }
+      },
+      新角色: {
+        color: '#e67e22',
+        scale: 0.95,
+        sprite: 'sprites/newbie.png'
+      }
+    }
+  };
+
+  // A) engine-core 远程热更新（保留用户自定义 scale，热更新图床基址/新换装/新角色/背景）
+  const adapter = {
+    id: 'manifest-hot-test',
+    storageKey: 'manifest_hot_cfg_v1',
+    assetManifestUrl: 'https://assets.example.test/assets-manifest.json',
+    defaultAssetBaseUrl: 'https://assets.example.test/v1',
+    backdrops: [{ id: 'old', name: '旧街道', file: 'bg/old.jpg', keywords: ['街道'] }],
+    presetCharacters: { 艾琳: { sprite: 'sprites/erin_v1.png', scale: 1.0 } }
+  };
+  const ctx = createHeadlessSandbox(adapter, { autoMount: false });
+  ctx.localStorage.setItem('manifest_hot_cfg_v1', JSON.stringify({
+    assetBaseUrl: 'https://assets.example.test/v1',
+    characters: { 艾琳: { scale: 1.18, offsetY: 12 } }
+  }));
+  ctx.fetch = async (url) => {
+    assert.ok(String(url).startsWith('https://assets.example.test/assets-manifest.json'));
+    return { ok: true, status: 200, json: async () => remoteManifest };
+  };
+  vm.runInContext(coreCode, ctx);
+  let firedEvent = null;
+  ctx.STGalgameEngine.on('manifestUpdated', (d) => { firedEvent = d; });
+  const syncRes = await ctx.STGalgameEngine.assets.syncManifest();
+  assert.equal(syncRes.ok, true);
+  assert.equal(syncRes.version, 'hotfix-2026-12-07-v2');
+  assert.equal(ctx.STGalgameEngine.assets.getAssetBase(), 'https://assets.example.test/v2');
+  assert.ok(firedEvent && firedEvent.version === 'hotfix-2026-12-07-v2', '未触发 manifestUpdated 事件');
+  const erinFest = ctx.STGalgameEngine.assets.getCharAsset('艾琳', '开心', { outfit: '祭典服' });
+  assert.equal(erinFest.sprite, 'https://assets.example.test/v2/expr/erin_fest_happy.png');
+  assert.equal(ctx.STGalgameEngine.prefs.getConfig().characters['艾琳'].scale, 1.18, '热更新不得覆盖用户自定义 scale');
+  const newbie = ctx.STGalgameEngine.assets.getCharAsset('新角色', '平静');
+  assert.equal(newbie.sprite, 'https://assets.example.test/v2/sprites/newbie.png');
+  ctx.STGalgameEngine.stage.loadScript('今晚去神社逛祭典。', { renderStream: false, preload: false });
+  assert.equal(ctx.STGalgameEngine.assets.resolveBackdrop(0).id, 'shrine');
+
+  // B) 断网/异常时优雅降级，不报错不破坏现有配置
+  ctx.fetch = async () => { throw new Error('offline'); };
+  const failRes = await ctx.STGalgameEngine.assets.syncManifest();
+  assert.equal(failRes.ok, false);
+  assert.equal(ctx.STGalgameEngine.assets.getAssetBase(), 'https://assets.example.test/v2');
+
+  // C) 独立 wand-settings.js 模式热更新实测
+  const wAdapter = {
+    id: 'wand-manifest-test',
+    storageKey: 'wand_manifest_cfg_v1',
+    assetManifestUrl: 'https://assets.example.test/assets-manifest.json',
+    defaultAssetBaseUrl: 'https://assets.example.test/v1',
+    presetCharacters: { 艾琳: { sprite: 'sprites/erin_v1.png' } }
+  };
+  const wCtx = createHeadlessSandbox(wAdapter, { autoMount: false, wandSettings: true });
+  wCtx.fetch = async () => ({ ok: true, status: 200, json: async () => remoteManifest });
+  vm.runInContext(wandCode, wCtx);
+  const wSync = await wCtx.STGalgameWand.syncManifest();
+  assert.equal(wSync.ok, true);
+  const prev = wCtx.STGalgameWand.resolvePreview({ charName: '艾琳', outfitKey: '祭典服', exprKey: 'happy', mediaMode: 'sprite' });
+  assert.equal(prev.url, 'https://assets.example.test/v2/expr/erin_fest_happy.png');
 });

@@ -5228,8 +5228,164 @@
     return true;
   }
 
+  // ==================== 远程 JSON 图床清单热更新（assetManifestUrl） ====================
+  function expandManifestUrls(urlOrList) {
+    const rawList = Array.isArray(urlOrList) ? urlOrList : (urlOrList ? [urlOrList] : []);
+    const out = [];
+    const seen = new Set();
+    const pushUrl = (u) => {
+      const s = String(u || '').trim();
+      if (!s || seen.has(s)) return;
+      seen.add(s);
+      out.push(s);
+    };
+    const jsdHosts = ['testingcf.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'cdn.jsdelivr.net'];
+    for (const item of rawList) {
+      const s = String(item || '').trim();
+      if (!s) continue;
+      pushUrl(s);
+      const m = s.match(/^https:\/\/(?:testingcf|fastly|gcore|cdn)\.jsdelivr\.net(\/gh\/.+)$/i);
+      if (m) {
+        for (const h of jsdHosts) pushUrl('https://' + h + m[1]);
+      }
+    }
+    return out;
+  }
+
+  function applyAssetManifest(manifest, opts) {
+    const o = opts || {};
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+      return { ok: false, reason: 'invalid-manifest' };
+    }
+    const nextBase = String(manifest.assetBaseUrl || manifest.defaultAssetBaseUrl || '').trim().replace(/\/+$/, '');
+    const nextVer = String(manifest.mediaBindingVersion || manifest.version || '').trim();
+    const nextManifestUrl = typeof o.manifestUrl === 'string' ? o.manifestUrl.trim() : '';
+
+    if (nextBase) {
+      ADAPTER.defaultAssetBaseUrl = nextBase;
+      userCfg.assetBaseUrl = nextBase;
+    }
+    if (nextVer) {
+      ADAPTER.mediaBindingVersion = nextVer;
+      userCfg.mediaBindingVersion = nextVer;
+      userCfg.manifestVersion = nextVer;
+    }
+    if (nextManifestUrl) {
+      userCfg.assetManifestUrl = nextManifestUrl;
+    }
+    if (Array.isArray(manifest.backdrops)) {
+      ADAPTER.backdrops = JSON.parse(JSON.stringify(manifest.backdrops));
+    }
+    if (typeof manifest.defaultBackdropId === 'string' && manifest.defaultBackdropId.trim()) {
+      ADAPTER.defaultBackdropId = manifest.defaultBackdropId.trim();
+    }
+    if (typeof manifest.defaultBackdrop === 'string' && manifest.defaultBackdrop.trim()) {
+      ADAPTER.defaultBackdrop = manifest.defaultBackdrop.trim();
+    }
+    if (Array.isArray(manifest.autoOutfitRules)) {
+      ADAPTER.autoOutfitRules = JSON.parse(JSON.stringify(manifest.autoOutfitRules));
+    }
+    if (manifest.avatarColors && typeof manifest.avatarColors === 'object') {
+      ADAPTER.avatarColors = Object.assign({}, ADAPTER.avatarColors || {}, manifest.avatarColors);
+    }
+    if (manifest.circleTags && typeof manifest.circleTags === 'object') {
+      ADAPTER.circleTags = Object.assign({}, ADAPTER.circleTags || {}, manifest.circleTags);
+    }
+    if (Array.isArray(manifest.characterGroups)) {
+      ADAPTER.characterGroups = JSON.parse(JSON.stringify(manifest.characterGroups));
+    }
+    if (Array.isArray(manifest.outfitItems)) {
+      ADAPTER.outfitItems = JSON.parse(JSON.stringify(manifest.outfitItems));
+    }
+
+    const remoteChars = (manifest.characters && typeof manifest.characters === 'object')
+      ? manifest.characters
+      : ((manifest.presetCharacters && typeof manifest.presetCharacters === 'object') ? manifest.presetCharacters : null);
+    if (remoteChars) {
+      ADAPTER.presetCharacters = ADAPTER.presetCharacters || {};
+      userCfg.characters = userCfg.characters || {};
+      const mediaFields = ['avatar', 'sprite', 'dynamicVideo', 'live2dUrl', 'l2dModelUrl', 'emotionAvatars', 'emotionSprites', 'emotionVideos', 'outfits', 'defaultOutfitOnly', 'color', 'mediaBindingVersion'];
+      const defaultOnlyFields = ['heightCm', 'scale', 'spriteScale', 'videoScale', 'offsetX', 'offsetY'];
+      for (const [name, incoming] of Object.entries(remoteChars)) {
+        if (!incoming || typeof incoming !== 'object') continue;
+        const cloned = JSON.parse(JSON.stringify(incoming));
+        ADAPTER.presetCharacters[name] = Object.assign({}, ADAPTER.presetCharacters[name] || {}, cloned);
+        const cur = userCfg.characters[name] || {};
+        for (const f of mediaFields) {
+          if (Object.prototype.hasOwnProperty.call(cloned, f)) {
+            cur[f] = JSON.parse(JSON.stringify(cloned[f]));
+          }
+        }
+        for (const f of defaultOnlyFields) {
+          if (cur[f] === undefined && Object.prototype.hasOwnProperty.call(cloned, f)) {
+            cur[f] = cloned[f];
+          }
+        }
+        if (nextVer) cur.mediaBindingVersion = nextVer;
+        userCfg.characters[name] = cur;
+      }
+    }
+
+    if (o.persist !== false) {
+      saveSharedConfig(userCfg);
+    }
+    if (MODULES.autoMount !== false && MODULES.dialogueStream !== false) {
+      try {
+        if (document.getElementById('dialogueStream')) renderTheaterView();
+      } catch (_) {}
+    }
+    if (stageActive) {
+      try { showLine(currentIdx); } catch (_) {}
+    }
+    const payload = {
+      ok: true,
+      version: nextVer,
+      assetBaseUrl: userCfg.assetBaseUrl || '',
+      manifestUrl: nextManifestUrl || userCfg.assetManifestUrl || (Array.isArray(ADAPTER.assetManifestUrl) ? ADAPTER.assetManifestUrl[0] : (ADAPTER.assetManifestUrl || '')),
+      manifest
+    };
+    emitEngineEvent('manifestUpdated', payload);
+    emitEngineEvent('configSync', userCfg);
+    return payload;
+  }
+
+  async function syncAssetManifest(urlOverride, opts) {
+    const o = opts || {};
+    const rawTarget = urlOverride !== undefined ? urlOverride : (userCfg.assetManifestUrl || ADAPTER.assetManifestUrl);
+    const urls = expandManifestUrls(rawTarget);
+    if (!urls.length) return { ok: false, reason: 'no-manifest-url' };
+    if (typeof fetch !== 'function') return { ok: false, reason: 'no-fetch' };
+    const primaryUrl = urls[0];
+    let lastReason = 'fetch-failed';
+    for (const cand of urls) {
+      try {
+        let reqUrl = cand;
+        if (o.noCache !== false && /^https?:\/\//i.test(cand)) {
+          reqUrl = cand + (cand.includes('?') ? '&' : '?') + '_st_m=' + Date.now();
+        }
+        const res = await fetch(reqUrl, { cache: 'no-store' });
+        if (!res || !res.ok) {
+          lastReason = 'http-' + (res ? res.status : 0);
+          continue;
+        }
+        const data = await res.json();
+        const applied = applyAssetManifest(data, {
+          manifestUrl: primaryUrl,
+          persist: o.persist !== false
+        });
+        if (applied.ok) {
+          return Object.assign({ sourceUrl: cand }, applied);
+        }
+        lastReason = applied.reason || 'invalid-manifest';
+      } catch (err) {
+        lastReason = String((err && err.message) || err || 'network-error');
+      }
+    }
+    return { ok: false, reason: lastReason };
+  }
+
   const publicApi = {
-    version: '1.1.3',
+    version: '1.2.0',
     adapterId: ADAPTER.id || 'generic',
     modules: MODULES,
     parser: {
@@ -5248,7 +5404,10 @@
       resolveBackdrop: (lineIdx) => resolveStageBackdropMeta(lineIdx),
       ensureLocal: ensureLocalAsset,
       preloadScene: (startIdx, opts) => preloadSceneOutfits(startIdx || 0, opts || {}),
-      clearCache: clearLocalAssetCache
+      clearCache: clearLocalAssetCache,
+      getManifestUrl: () => String(userCfg.assetManifestUrl || (Array.isArray(ADAPTER.assetManifestUrl) ? ADAPTER.assetManifestUrl[0] : ADAPTER.assetManifestUrl) || '').trim(),
+      applyManifest: (manifest, opts) => applyAssetManifest(manifest, opts),
+      syncManifest: (url, opts) => syncAssetManifest(url, opts)
     },
     audio: {
       playTypeTick: (sp) => WsTheaterAudio.playTypeTick(sp),
@@ -5365,6 +5524,9 @@
     }
     try { preloadSceneOutfits(0, { staticOnly: !shouldEagerPreloadTheater() }); } catch (_) {}
     try { initSyncBindings(); } catch (_) {}
+    if (ADAPTER.autoSyncManifest !== false && (userCfg.assetManifestUrl || ADAPTER.assetManifestUrl)) {
+      try { syncAssetManifest(undefined, { silent: true }).catch(() => {}); } catch (_) {}
+    }
   }
 
   // 预览工作台 file:// 跨源换肤桥接（仅在 iframe 内且命中白名单内置主题名时生效，零任意 URL 注入风险）
@@ -5381,7 +5543,7 @@
           if (linkEl) linkEl.remove();
         } else {
           const expectedSuffix = '/themes/' + theme + '.css';
-          const safeCdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/themes/' + theme + '.css';
+          const safeCdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/themes/' + theme + '.css';
           const rawUrl = String(data.themeUrl || '');
           const isSafeUrl = /^(?:file:|https?:)\/\//i.test(rawUrl) && rawUrl.endsWith(expectedSuffix);
           if (!linkEl) {

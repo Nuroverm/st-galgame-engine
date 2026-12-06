@@ -3,19 +3,20 @@ name: st-galgame-engine
 description: >-
   Integrate, restyle, preview, build, or troubleshoot the modular frontend/backend-separated
   SillyTavern & Web Galgame / 2.5D DRV3 / Live2D / 10-expression diff runtime engine
-  (Nuroverm/st-galgame-engine@v1.1.3). Use whenever a user wants to add a Galgame stage,
-  choose from the 6 built-in ready-to-use themes (default, cyberpunk, washi, retro-rpg,
-  cinema, frosted-glass) or rapidly restyle them with live desktop/mobile preview, build
-  inline theater dialogue streams, standalone wardrobe/expression diff viewers, headless
-  script parser/audio frontends, mobile portrait/landscape stage CSS, SillyTavern <Theater>
+  (Nuroverm/st-galgame-engine@v1.2.0). Use whenever a user wants to add a Galgame stage,
+  connect image hosts with editable online hot-updatable assets-manifest.json, choose from
+  the 6 built-in ready-to-use themes (default, cyberpunk, washi, retro-rpg, cinema,
+  frosted-glass) or rapidly restyle them with live desktop/mobile preview, build inline
+  theater dialogue streams, standalone wardrobe/expression diff viewers, headless script
+  parser/audio frontends, mobile portrait/landscape stage CSS, SillyTavern <Theater>
   regex/worldbook rules, or pre-publish RGBA/WebM asset QC.
 ---
 
 # `st-galgame-engine` Universal Integration & Rapid Restyling Skill
 
-Use this skill to integrate or restyle the open-source runtime engine **`Nuroverm/st-galgame-engine`** (recommended immutable tag: **`v1.1.3`**) for any SillyTavern rolecard or standalone Web frontend.
+Use this skill to integrate or restyle the open-source runtime engine **`Nuroverm/st-galgame-engine`** (recommended immutable tag: **`v1.2.0`**) for any SillyTavern rolecard or standalone Web frontend.
 
-Core architecture rule: **never copy or fork `engine-core.js` / `wand-settings.js` into card projects.** Keep runtime logic on the shared CDN engine; start from one of the **6 built-in ready-to-use native themes** (`default`, `cyberpunk`, `washi`, `retro-rpg`, `cinema`, `frosted-glass` in `dist/themes/*.css`), use it directly via `--theme <name>`, OR rapidly fine-tune its CSS tokens (`ZONE A`) with live verification in **`preview.html`**.
+Core architecture rule: **3-tier separation — never copy or fork `engine-core.js` / `wand-settings.js` into card projects, and keep image-host URLs/asset catalogs editable in an external `assets-manifest.json` (`assetManifestUrl`) for zero-reimport online hot updates.** Keep runtime logic on the shared CDN engine; start from one of the **6 built-in ready-to-use native themes** (`default`, `cyberpunk`, `washi`, `retro-rpg`, `cinema`, `frosted-glass` in `dist/themes/*.css`), use it directly via `--theme <name>`, OR rapidly fine-tune its CSS tokens (`ZONE A`) with live verification in **`preview.html`**.
 
 ---
 
@@ -32,12 +33,13 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
 | **Pure Headless Library (Parser / Assets / Cache / Audio)** | `dist/engine-core.js` only | `{ autoMount: false }` | **Zero DOM required**; call `STGalgameEngine.parser`, `.assets`, `.audio`, `.prefs` |
 
 ### Production CDN URLs (Pin an Immutable Tag — Never `@main`)
-- Primary host: `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/`
+- Primary host: `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/`
   - Runtime: `engine-core.js`, `wand-settings.js`
   - Shell & Workbench: `default-shell.html`, `preview-workbench.html`
   - 6 Standalone Drop-In Themes (each bundles `ZONE B` mobile safety): `themes/default.css` (alias `default-theme.css`), `themes/cyberpunk.css`, `themes/washi.css`, `themes/retro-rpg.css`, `themes/cinema.css`, `themes/frosted-glass.css`
 - Fallback mirrors (in order): `fastly.jsdelivr.net`, `gcore.jsdelivr.net`, `cdn.jsdelivr.net`
-- Repo & live gallery (6 built-in themes + 9 runnable examples): `https://github.com/Nuroverm/st-galgame-engine` (`docs/ADAPTER-AND-API.md`, `docs/examples/index.html`).
+- Live online demo (GitHub Pages): `https://nuroverm.github.io/st-galgame-engine/` (`dist/preview-workbench.html`)
+- Repo & docs: `https://github.com/Nuroverm/st-galgame-engine` (`docs/ADAPTER-AND-API.md`, `docs/examples/index.html`).
 
 ---
 
@@ -49,10 +51,10 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
    node bin/st-galgame-engine.mjs init ./my-frontend --preset full --theme cyberpunk
    ```
    Generates `adapter.js`, `skin.html`, `skin.css` (compiled from the chosen built-in theme with tokenized `ZONE A` + protected `ZONE B`), `preview.html` (Desktop / 390×844 Portrait / 667×375 Landscape / Day-Night / 6 real built-in themes switcher), `preview-stage.html`, and `worldbook-theater-rules.md`.
-2. **Author `adapter.js`** from [adapter-template.js](./references/adapter-template.js):
+2. **Connect Image Host & Editable JSON Hot-Update (`assets-manifest.json`)** following [asset-hosting-and-hot-update.md](./references/asset-hosting-and-hot-update.md) & [adapter-template.js](./references/adapter-template.js):
+   - Store image-host base URL, `mediaBindingVersion`, `backdrops`, `autoOutfitRules`, and `characters` in an editable remote `assets-manifest.json` ([assets-manifest.example.json](./references/assets-manifest.example.json)) hosted on GitHub Pages / Cloudflare R2 / Gist (with CORS enabled), and point `adapter.assetManifestUrl` to it so future sprite/outfit/CDN updates hot-reload for all players without re-importing the card.
+   - Still keep minimal offline fallback defaults in `adapter.js` (`defaultAssetBaseUrl` pinned to an immutable `@COMMIT_SHA` or tag, never `@main`).
    - Assign **globally unique persistence keys** per project (`storageKey`, `globalVarKey`, `syncEvent`, `prefKey`, `soundKey`, `cacheName`, `idbName`).
-   - Pin `defaultAssetBaseUrl` to an immutable commit SHA or release tag (never `@main`).
-   - Bump `mediaBindingVersion` whenever asset paths change so stale `localStorage` entries auto-refresh without wiping user scale/position/theme tweaks.
    - Measure vertical opaque fill ratios `(sf, vf)` via `audit-assets.py --emit-metrics` and compute `spriteScale` / `videoScale`.
 3. **Rapidly restyle the frontend** following [theme-restyle-guide.md](./references/theme-restyle-guide.md):
    - Edit ONLY `ZONE A` (`:root` tokens: fonts, colors, border-radius, blur, `--st-bg-filter`, `--st-sprite-shadow`) and visual accents; OR turn off `dialogueBox: false` for a completely custom HUD.
@@ -70,13 +72,13 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
 
 - **`window.STGalgameEngine`** (`dist/engine-core.js`):
   - `parser`: `parseScript(raw)` / `parseCueLine(line)` / `parseTransforms(tokens)` / `computeStateAt(idx)` / `resolveEmoKey(emo)` / `resolveEmoEntry(emo)`
-  - `assets`: `getAssetBase()` / `resolveUrl(u)` / `getCharAsset(name, emo, { outfit })` / `getCharPreset(name)` / `resolveBackdrop(idx)` / `ensureLocal(url)` / `preloadScene(idx, opts)` / `clearCache()`
+  - `assets`: `getAssetBase()` / `resolveUrl(u)` / `getCharAsset(name, emo, { outfit })` / `getCharPreset(name)` / `resolveBackdrop(idx)` / `ensureLocal(url)` / `preloadScene(idx, opts)` / `clearCache()` / `getManifestUrl()` / `applyManifest(obj)` / `syncManifest(url)`
   - `audio`: `playTypeTick(speaker)` / `playPaperSnap('popup'|'popdown'|'flip'|'cutin')` / `playCameraSfx(k)` / `playCameraPan()` / `startAmbient(bgId, isRain)` / `stopAmbient()` / `toggleMute()` / `isMuted()`
   - `prefs`: `get()` / `set(patch)` / `getMediaMode()` / `setMediaMode('dynamic'|'static')` / `getDrv3Mode()` / `setDrv3Mode(bool)` / `getConfig()` / `saveConfig(cfg)`
   - `stage`: `loadScript(raw, opts)` / `mountInto(el, opts)` / `open(idx)` / `close()` / `showLine(idx)` / `next()` / `prev()` / `setDialogueBoxVisible(bool)` / `getState()`
-  - Events: `on(ev, fn)` / `off` / `emit` — `ready`, `scriptLoaded`, `stageOpen`, `stageClose`, `step`, `mediaModeChange`, `drv3ModeChange`, `muteChange`, `prefsChange`, `configSync`.
+  - Events: `on(ev, fn)` / `off` / `emit` — `ready`, `scriptLoaded`, `stageOpen`, `stageClose`, `step`, `mediaModeChange`, `drv3ModeChange`, `muteChange`, `prefsChange`, `configSync`, `manifestUpdated`.
 - **`window.STGalgameWand`** (`dist/wand-settings.js`, zero dependency on `engine-core.js`):
-  - `mount()` / `open(opts)` / `close()` / `resolvePreview({ charName, formKey, outfitKey, exprKey, mediaMode, assetBase })` / `getConfig()` / `saveConfig(cfg)` / `getPrefs()` / `savePrefs(p)`.
+  - `mount()` / `open(opts)` / `close()` / `resolvePreview({ charName, formKey, outfitKey, exprKey, mediaMode, assetBase })` / `getConfig()` / `saveConfig(cfg)` / `applyManifest(obj)` / `syncManifest(url)` / `getPrefs()` / `savePrefs(p)`.
 
 ---
 
@@ -98,6 +100,8 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
 
 ## 5. Reference Index (Read On Demand)
 
+- **Image-Host Connection & Remote JSON Hot-Update Playbook**: [references/asset-hosting-and-hot-update.md](./references/asset-hosting-and-hot-update.md)
+- **Editable JSON Asset Manifest Starter**: [references/assets-manifest.example.json](./references/assets-manifest.example.json)
 - **AI Rapid Theme Restyling & Token Playbook**: [references/theme-restyle-guide.md](./references/theme-restyle-guide.md)
 - Adapter starter template: [references/adapter-template.js](./references/adapter-template.js)
 - Minimal HTML skin starter: [references/minimal-skin-starter.html](./references/minimal-skin-starter.html)
