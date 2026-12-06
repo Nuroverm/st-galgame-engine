@@ -1,7 +1,7 @@
 # `st-galgame-engine`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Release](https://img.shields.io/badge/release-v1.1.2-2b5f8f.svg)](./CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.1.3-2b5f8f.svg)](./CHANGELOG.md)
 [![Zero Runtime Deps](https://img.shields.io/badge/runtime%20deps-0-3a7d5c.svg)](#目录结构)
 [![Agent Skill Included](https://img.shields.io/badge/Agent%20Skill-skills%2Fst--galgame--engine-c97a2b.svg)](#一分钟安装通用-agent-skill给所有-ai-编程助手用)
 
@@ -47,17 +47,17 @@ npx skills add Nuroverm/st-galgame-engine
 
 ## 快速引入（固定不可变 Tag，4 线 jsDelivr 容灾）
 
-生产环境请始终锁定不可变 Tag（如 **`@v1.1.2`**），避免上游更新意外影响旧卡：
+生产环境请始终锁定不可变 Tag（如 **`@v1.1.3`**），避免上游更新意外影响旧卡：
 
 - **引擎主内核**（~231 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/engine-core.js`
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/engine-core.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
 - **独立差分鉴赏 & 换装设置插件**（~50 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/wand-settings.js`
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/wand-settings.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
-- **官方原生 6 套开箱即用风格模板 & 实时预览台（v1.1.2 新增 5 套成品皮肤，直接复用 / 支持 AI 按 Token 秒二创）**：
-  - 默认骨架：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/default-shell.html`
-  - 实时 6 主题预览台：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/preview-workbench.html`
+- **官方原生 6 套开箱即用风格模板 & 实时预览台（v1.1.3 新增 5 套成品皮肤，直接复用 / 支持 AI 按 Token 秒二创）**：
+  - 默认骨架：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/default-shell.html`
+  - 实时 6 主题预览台：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/preview-workbench.html`
   - 单文件直连主题 CSS（每套均完整打包 `ZONE B` 引擎排版与手机横竖屏防切头安全契约，直接替换 `<link>` 或 `--theme <name>` 即可切换）：
 
 | 主题名 (`--theme`) | 风格定位 | 视觉特点 | 直连 CDN 样式文件 |
@@ -89,7 +89,7 @@ node bin/st-galgame-engine.mjs init ./my-frontend --preset full --theme cyberpun
 node bin/st-galgame-engine.mjs build \
   --adapter ./my-frontend/adapter.js \
   --theme washi \
-  --ref v1.1.2 \
+  --ref v1.1.3 \
   --out ./my-frontend/dist/theater-cdn-shell.html \
   --regex-json ./my-frontend/dist/regex-theater.json \
   --preview-out ./my-frontend/dist/preview.html
@@ -99,7 +99,7 @@ node bin/st-galgame-engine.mjs build \
   --adapter ./my-frontend/adapter.js \
   --html ./my-frontend/skin.html \
   --css ./my-frontend/skin.css \
-  --ref v1.1.2 \
+  --ref v1.1.3 \
   --out ./my-frontend/dist/theater-cdn-shell.html \
   --streaming-out ./my-frontend/dist/theater-streaming.html \
   --regex-json ./my-frontend/dist/regex-theater.json

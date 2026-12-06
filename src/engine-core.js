@@ -5229,7 +5229,7 @@
   }
 
   const publicApi = {
-    version: '1.1.2',
+    version: '1.1.3',
     adapterId: ADAPTER.id || 'generic',
     modules: MODULES,
     parser: {
@@ -5365,6 +5365,44 @@
     }
     try { preloadSceneOutfits(0, { staticOnly: !shouldEagerPreloadTheater() }); } catch (_) {}
     try { initSyncBindings(); } catch (_) {}
+  }
+
+  // 预览工作台 file:// 跨源换肤桥接（仅在 iframe 内且命中白名单内置主题名时生效，零任意 URL 注入风险）
+  if (typeof window.addEventListener === 'function' && window.parent && window.parent !== window) {
+    const WB_ALLOWED_THEMES = { default: 1, cyberpunk: 1, washi: 1, 'retro-rpg': 1, cinema: 1, 'frosted-glass': 1 };
+    window.addEventListener('message', function (ev) {
+      const data = ev && ev.data;
+      if (!data || data.type !== 'st-galgame-wb-theme') return;
+      const theme = String(data.theme || 'default');
+      if (!WB_ALLOWED_THEMES[theme]) return;
+      try {
+        let linkEl = document.getElementById('wb-theme-link');
+        if (theme === 'default') {
+          if (linkEl) linkEl.remove();
+        } else {
+          const expectedSuffix = '/themes/' + theme + '.css';
+          const safeCdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/themes/' + theme + '.css';
+          const rawUrl = String(data.themeUrl || '');
+          const isSafeUrl = /^(?:file:|https?:)\/\//i.test(rawUrl) && rawUrl.endsWith(expectedSuffix);
+          if (!linkEl) {
+            linkEl = document.createElement('link');
+            linkEl.id = 'wb-theme-link';
+            linkEl.rel = 'stylesheet';
+            linkEl.onerror = function () {
+              if (linkEl.dataset.cdnTried !== '1') {
+                linkEl.dataset.cdnTried = '1';
+                linkEl.href = safeCdn;
+              }
+            };
+            if (document.head) document.head.appendChild(linkEl);
+          }
+          linkEl.dataset.cdnTried = '0';
+          linkEl.href = isSafeUrl ? rawUrl : safeCdn;
+        }
+        if (document.body) document.body.classList.toggle('is-night-phase', Boolean(data.nightMode));
+      } catch (_) {}
+    });
+    try { window.parent.postMessage({ type: 'st-galgame-wb-ready' }, '*'); } catch (_) {}
   }
 
   emitEngineEvent('ready', { version: publicApi.version, modules: MODULES });

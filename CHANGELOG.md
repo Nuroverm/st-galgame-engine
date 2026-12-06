@@ -2,6 +2,13 @@
 
 All notable changes to `st-galgame-engine` are documented in this file.
 
+## [1.1.3] - 2026-12-07
+
+### Fixed
+- **Direct Double-Click `file://` Opening of `dist/preview-workbench.html`**:
+  - Opening `dist/preview-workbench.html` directly without `?target=` now automatically loads `../docs/examples/09-native-default-template.html` instead of failing with `ERR_FILE_NOT_FOUND` on `./preview-stage.html` (while `cli init` and `cli build --preview-out` still target their local generated stage file).
+  - Added a strict theme-whitelisted `postMessage` bridge (`st-galgame-wb-ready` / `st-galgame-wb-theme`) between `preview-workbench.html` and `engine-core.js` so switching all 6 built-in themes and Day/Night mode works live even under `file://` opaque cross-origin isolation with zero local HTTP server required.
+
 ## [1.1.2] - 2026-12-07
 
 ### Added

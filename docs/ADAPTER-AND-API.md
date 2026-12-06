@@ -168,7 +168,7 @@ window.__THEATER_ADAPTER__ = {
 加载 `dist/engine-core.js` 后自动暴露 `window.STGalgameEngine`。
 
 ### 3.1 基础信息
-- `STGalgameEngine.version` → `'1.1.2'`
+- `STGalgameEngine.version` → `'1.1.3'`
 - `STGalgameEngine.adapterId` → 当前 `ADAPTER.id`
 - `STGalgameEngine.modules` → 生效后的模块开关对象
 
@@ -234,7 +234,7 @@ window.__THEATER_ADAPTER__ = {
 
 `dist/wand-settings.js` **零依赖 `engine-core.js`**，可以单独加载，暴露 `window.STGalgameWand`：
 
-- `STGalgameWand.version` → `'1.1.2'`
+- `STGalgameWand.version` → `'1.1.3'`
 - `STGalgameWand.open(opts)` → 打开差分鉴赏 & 换装设置弹窗（基于 `#st-theater-wand-settings-host` 作用域样式隔离，不会污染你页面 CSS）。
 - `STGalgameWand.close()` → 关闭弹窗。
 - `STGalgameWand.mount()` → 手动挂载魔杖菜单入口与快捷按钮（当 `modules.autoMount === false` 时可按需手动调用）。
@@ -281,7 +281,7 @@ import { buildShellRegexHtml, buildShellHtmlDoc } from '../st-galgame-engine/src
 const regex5Html = await buildShellRegexHtml({
   mode: 'cdn',                                   // 默认 'cdn' 瘦壳；传 'inline' 生成离线单文件兜底版
   engineRepo: 'Nuroverm/st-galgame-engine',
-  engineRef: 'v1.1.2',                           // 锁定不可变 Tag
+  engineRef: 'v1.1.3',                           // 锁定不可变 Tag
   theme: 'cyberpunk',                            // 可选：省略 htmlPath/cssPath 时直接选用 6 套内置成品主题（default | cyberpunk | washi | retro-rpg | cinema | frosted-glass）
   adapterPath: './frontend/my-adapter.js',
   // cssPath: './frontend/my-skin.css',          // 如需自定义皮肤再传，覆盖 theme

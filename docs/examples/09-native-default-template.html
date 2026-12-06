@@ -35,7 +35,7 @@
   <textarea id="wsTheaterRaw" style="display:none">
 海风吹过午后的码头，原生默认前端模板已经直接就绪。
 [L2D: 林海|中|进场]
-{林海(开心|中|跳一下)}你现在看到的就是 st-galgame-engine v1.1.2 原生内置的默认前端模板（另附 cyberpunk / washi / retro-rpg / cinema / frosted-glass 共 6 套开箱即用风格）！
+{林海(开心|中|跳一下)}你现在看到的就是 st-galgame-engine v1.1.3 原生内置的默认前端模板（另附 cyberpunk / washi / retro-rpg / cinema / frosted-glass 共 6 套开箱即用风格）！
 {林海(微笑|左|前倾)}接入时甚至可以不写任何 HTML 和 CSS，直接 `build --adapter ./adapter.js --out ./shell.html` 就能打包出完整成品。
 {林海(得意|右)}点击下方「播放本场剧场」或「差分 · 设置」试试全屏 2.5D 舞台、单行横滑按钮和移动端防切头适配吧！
   </textarea>
@@ -168,7 +168,7 @@ window.__THEATER_ADAPTER__ = {
 </script>
 <script>
 (function () {
-  var cdnBase = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/';
+  var cdnBase = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.3/dist/';
   var useCdn = /[?&]cdn=1/.test(location.search);
   function load(localPath, cdnPath, next) {
     var s = document.createElement('script');

@@ -12,7 +12,7 @@
  *   build --adapter <file> --out <file>
  *         [--theme default|cyberpunk|washi|retro-rpg|cinema|frosted-glass]
  *         [--html <file>] [--css <file>]
- *         [--mode cdn|inline] [--repo Nuroverm/st-galgame-engine] [--ref v1.1.2]
+ *         [--mode cdn|inline] [--repo Nuroverm/st-galgame-engine] [--ref v1.1.3]
  *         [--asset-base <url>] [--modules <json>] [--regex-json <file>]
  *         [--streaming-out <file>] [--preview-out <file>] [--skip-cdn-check]
  *     Compile a SillyTavern single-fence HTML shell with all 5 safety guardrails
@@ -46,7 +46,7 @@ const PRESET_MODULES = {
 };
 
 function printUsage() {
-  console.log(`st-galgame-engine CLI (v1.1.2)
+  console.log(`st-galgame-engine CLI (v1.1.3)
 
 Usage:
   st-galgame-engine themes
