@@ -2,8 +2,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Release](https://img.shields.io/badge/release-v1.1.3-2b5f8f.svg)](./CHANGELOG.md)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9.svg)](https://nuroverm.github.io/st-galgame-engine/)
 [![Zero Runtime Deps](https://img.shields.io/badge/runtime%20deps-0-3a7d5c.svg)](#目录结构)
 [![Agent Skill Included](https://img.shields.io/badge/Agent%20Skill-skills%2Fst--galgame--engine-c97a2b.svg)](#一分钟安装通用-agent-skill给所有-ai-编程助手用)
+
+> **🌐 在线实机预览（免安装，打开浏览器即体验）**：
+> - **6 套内置风格实时预览台**（桌面 / 手机竖屏 `390×844` / 手机矮横屏 `667×375` / 昼夜切换）：https://nuroverm.github.io/st-galgame-engine/dist/preview-workbench.html
+> - **完整示例画廊（6 套原生主题 + 9 个可交互实例）**：https://nuroverm.github.io/st-galgame-engine/docs/examples/index.html
 
 > **前后端分离 · 零单卡硬编码 · 按需拆模块 · Headless API 优先** 的 SillyTavern & Web Galgame / 2.5D 纸片剧场 / Live2D / 角色差分换装运行时引擎。
 >
