@@ -5229,7 +5229,7 @@
   }
 
   const publicApi = {
-    version: '1.1.1',
+    version: '1.1.2',
     adapterId: ADAPTER.id || 'generic',
     modules: MODULES,
     parser: {

@@ -3,12 +3,18 @@
  * st-galgame-engine Zero-Dependency CLI
  * -------------------------------------
  * Commands:
- *   init <dir> [--preset full|stage-only|wand-only|headless]
- *     Scaffold a frontend starter (adapter.js, skin.html, skin.css, worldbook-theater-rules.md).
+ *   themes
+ *     List all built-in ready-to-use native themes (default, cyberpunk, washi, retro-rpg, cinema, frosted-glass).
  *
- *   build --adapter <file> --html <file> --css <file> --out <file>
- *         [--mode cdn|inline] [--repo Nuroverm/st-galgame-engine] [--ref v1.1.0]
- *         [--asset-base <url>] [--modules <json>] [--regex-json <file>] [--skip-cdn-check]
+ *   init <dir> [--preset full|stage-only|wand-only|headless] [--theme <name>]
+ *     Scaffold a frontend starter (adapter.js, skin.html, skin.css, preview.html, worldbook-theater-rules.md).
+ *
+ *   build --adapter <file> --out <file>
+ *         [--theme default|cyberpunk|washi|retro-rpg|cinema|frosted-glass]
+ *         [--html <file>] [--css <file>]
+ *         [--mode cdn|inline] [--repo Nuroverm/st-galgame-engine] [--ref v1.1.2]
+ *         [--asset-base <url>] [--modules <json>] [--regex-json <file>]
+ *         [--streaming-out <file>] [--preview-out <file>] [--skip-cdn-check]
  *     Compile a SillyTavern single-fence HTML shell with all 5 safety guardrails
  *     and optionally emit a ready-to-import SillyTavern Regex JSON file.
  */
@@ -16,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  BUILT_IN_THEMES,
   DEFAULT_ENGINE_REF,
   DEFAULT_ENGINE_REPO,
   buildShellHtmlDoc,
@@ -23,6 +30,7 @@ import {
   ensureSingleHtmlFence,
   readPreviewWorkbenchHtml,
   readStreamingTemplateHtml,
+  readThemeCss,
 } from '../src/build-shell.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -38,17 +46,20 @@ const PRESET_MODULES = {
 };
 
 function printUsage() {
-  console.log(`st-galgame-engine CLI (v1.1.1)
+  console.log(`st-galgame-engine CLI (v1.1.2)
 
 Usage:
+  st-galgame-engine themes
   st-galgame-engine init <dir> [--preset full|stage-only|wand-only|headless]
+                         [--theme ${BUILT_IN_THEMES.join('|')}]
   st-galgame-engine build --adapter <path> --out <path>
+                          [--theme ${BUILT_IN_THEMES.join('|')}]
                           [--html <path>] [--css <path>]
                           [--mode cdn|inline] [--repo <owner/repo>] [--ref <tag>]
                           [--asset-base <url>] [--modules '<json>']
                           [--regex-json <path>] [--streaming-out <path>]
                           [--preview-out <path>] [--skip-cdn-check]
-  (Omit --html / --css to automatically use the built-in native default frontend template.)
+  (Omit --html / --css to directly use any built-in native theme via --theme.)
 `);
 }
 
@@ -76,16 +87,18 @@ function parseFlags(argv) {
 function cmdInit(positional, flags) {
   const targetDir = path.resolve(positional[0] || './st-galgame-frontend');
   const preset = String(flags.preset || 'full');
+  const theme = String(flags.theme || 'default');
   const modules = PRESET_MODULES[preset];
   if (!modules) {
     console.error(`Unknown preset "${preset}". Choose one of: ${Object.keys(PRESET_MODULES).join(', ')}`);
     process.exit(1);
   }
+  const themeCss = readThemeCss(theme);
   fs.mkdirSync(targetDir, { recursive: true });
 
   fs.copyFileSync(path.join(REF_DIR, 'adapter-template.js'), path.join(targetDir, 'adapter.js'));
   fs.copyFileSync(path.join(DEFAULT_THEME_DIR, 'shell.html'), path.join(targetDir, 'skin.html'));
-  fs.copyFileSync(path.join(DEFAULT_THEME_DIR, 'theme.css'), path.join(targetDir, 'skin.css'));
+  fs.writeFileSync(path.join(targetDir, 'skin.css'), themeCss + '\n', 'utf8');
   fs.copyFileSync(path.join(DEFAULT_THEME_DIR, 'preview-workbench.html'), path.join(targetDir, 'preview.html'));
   fs.copyFileSync(path.join(REF_DIR, 'worldbook-theater-rules.md'), path.join(targetDir, 'worldbook-theater-rules.md'));
 
@@ -110,12 +123,13 @@ function cmdInit(positional, flags) {
 
   const configMeta = {
     preset,
+    theme,
     engineRepo: DEFAULT_ENGINE_REPO,
     engineRef: DEFAULT_ENGINE_REF,
     modules,
   };
   fs.writeFileSync(path.join(targetDir, 'engine.config.json'), JSON.stringify(configMeta, null, 2) + '\n', 'utf8');
-  console.log(`Initialized st-galgame-engine [${preset}] starter in: ${targetDir}`);
+  console.log(`Initialized st-galgame-engine [preset=${preset}, theme=${theme}] starter in: ${targetDir}`);
   console.log('Files created: adapter.js, skin.html, skin.css, preview.html, preview-stage.html, worldbook-theater-rules.md, engine.config.json');
 }
 
@@ -139,6 +153,7 @@ async function cmdBuild(flags) {
     engineRepo: typeof flags.repo === 'string' ? flags.repo : DEFAULT_ENGINE_REPO,
     engineRef: typeof flags.ref === 'string' ? flags.ref : DEFAULT_ENGINE_REF,
     assetBaseUrl: typeof flags['asset-base'] === 'string' ? flags['asset-base'] : undefined,
+    theme: typeof flags.theme === 'string' ? flags.theme : 'default',
     adapterPath: adapterPath || undefined,
     htmlPath: htmlPath || undefined,
     cssPath: cssPath || undefined,
@@ -184,6 +199,11 @@ const { flags, positional } = parseFlags(rest);
 
 if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') {
   printUsage();
+} else if (cmd === 'themes') {
+  console.log('Available built-in themes (use via --theme <name> or direct CDN <link>):');
+  for (const t of BUILT_IN_THEMES) {
+    console.log(`  - ${t.padEnd(14)} https://testingcf.jsdelivr.net/gh/${DEFAULT_ENGINE_REPO}@${DEFAULT_ENGINE_REF}/dist/themes/${t}.css`);
+  }
 } else if (cmd === 'init') {
   cmdInit(positional, flags);
 } else if (cmd === 'build') {

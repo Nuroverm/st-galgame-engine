@@ -104,7 +104,7 @@
     }, sc, extra || {});
   }
 
-  // 对接 Nuroverm/st-galgame-engine@v1.1.1 的通用适配器模板
+  // 对接 Nuroverm/st-galgame-engine@v1.1.2 的通用适配器模板
   window.__THEATER_ADAPTER__ = {
     // === 1. 多卡隔离持久化键（每张卡务必改成全局唯一前缀！）===
     id: 'my-project-v1',

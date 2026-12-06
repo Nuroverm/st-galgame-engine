@@ -2,6 +2,20 @@
 
 All notable changes to `st-galgame-engine` are documented in this file.
 
+## [1.1.2] - 2026-12-07
+
+### Added
+- **5 Ready-to-Use Built-In Style Themes** (`dist/themes/*.css`, total 6 standalone drop-in themes):
+  - `default` (Native Clean Minimalist)
+  - `cyberpunk` (Cyberpunk Neon Tactical HUD with cyan/magenta glow, angled `clip-path` dialogue box, grid backdrop, monospace typography)
+  - `washi` (Japanese Washi Paper & Festival Journal with warm rice-paper texture, vermilion seal accents, serif nameplate)
+  - `retro-rpg` (90s Classic JRPG Blue Window with double white border, CRT scanline atmosphere, square pixel-style avatar frame, golden accents)
+  - `cinema` (35mm Anamorphic Widescreen Film with subtle letterbox framing, warm celluloid grading, translucent serif subtitle box)
+  - `frosted-glass` (Apple-inspired Frosted Liquid Glass Mobile UI with high-blur glass bubbles, pill buttons, soft sky tint)
+- Every compiled `dist/themes/<name>.css` bundles `default-theme.css` (including the protected `ZONE B` engine layout + mobile portrait/short-landscape anti-head-clipping contract) plus the preset layer as a single drop-in CDN stylesheet.
+- **CLI & Build API Theme Selection**: added `st-galgame-engine themes` subcommand, `--theme <name>` flag on both `init` and `build`, plus `BUILT_IN_THEMES` and `readThemeCss(themeName)` exports in `src/build-shell.mjs`.
+- **Upgraded 6-Theme Live Preview Workbench**: `dist/preview-workbench.html` now dynamically loads all 6 real compiled standalone theme stylesheets (`./themes/<name>.css` with `@v1.1.2` CDN fallback) and supports `?theme=<name>` deep links across Desktop, Mobile Portrait (`390×844`), Mobile Landscape (`667×375`), and Day/Night phase.
+
 ## [1.1.1] - 2026-12-07
 
 ### Added

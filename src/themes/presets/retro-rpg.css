@@ -1,0 +1,106 @@
+/* ============================================================================
+   Theme Preset: retro-rpg (90s 复古 JRPG · 经典像素蓝框)
+   Standalone drop-in theme built on st-galgame-engine default-theme.css
+   ============================================================================ */
+:root {
+  --st-font-body: "Courier New", "SimSun", "NSimSun", monospace;
+  --st-font-display: var(--st-font-body);
+  --st-accent: #ffe885;
+  --st-accent-soft: rgba(255, 232, 133, 0.18);
+  --st-paper: rgba(16, 36, 102, 0.96);
+  --st-surface: #132872;
+  --st-shell-bg: #0c163a;
+  --st-stage-bg: #090e20;
+  --st-ink: #ffffff;
+  --st-ink-2: #dbe6ff;
+  --st-muted: #9eb4e8;
+  --st-line: #f4f7ff;
+  --st-danger: #ff7c7c;
+  --st-night-paper: rgba(10, 20, 62, 0.97);
+  --st-night-ink: #ffffff;
+  --st-night-line: #ffe885;
+  --st-radius-shell: 4px;
+  --st-radius-card: 3px;
+  --st-radius-btn: 2px;
+  --st-radius-pill: 2px;
+  --st-border-accent-w: 3px;
+  --st-blur: 0px;
+  --st-shadow-card: inset 0 0 0 2px #4266c8, 0 0 0 3px #080d1e, 0 12px 26px rgba(0, 0, 0, 0.55);
+  --st-bg-filter: contrast(1.14) saturate(0.92) sepia(0.14) brightness(0.9);
+  --st-sprite-shadow: drop-shadow(0 6px 0 rgba(8, 13, 32, 0.65));
+}
+
+.theater-shell {
+  border: 3px solid #f4f7ff;
+  box-shadow: inset 0 0 0 2px #3656b2, 0 0 0 3px #080d1e;
+}
+.dlg-row {
+  background: linear-gradient(180deg, #1b3892, #102466);
+  border: 2px solid #e6eeff;
+  border-radius: 3px;
+}
+.dlg-name { color: #ffe885; text-shadow: 2px 2px 0 #071033; }
+.dlg-bubble { text-shadow: 1px 1px 0 #071033; }
+.dlg-narr {
+  background: rgba(8, 16, 46, 0.72);
+  border: 1px dashed rgba(255, 232, 133, 0.5);
+  color: #d6e4ff;
+  font-style: normal;
+}
+.th-play-btn {
+  background: #ffe885;
+  color: #0b163d;
+  border: 2px solid #ffffff;
+  border-radius: 2px;
+  font-weight: 800;
+}
+.th-settings-btn {
+  background: #173080;
+  color: #ffffff;
+  border: 2px solid #e6eeff;
+  border-radius: 2px;
+}
+
+.gal-atmo-overlay {
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.14) 0px,
+    rgba(0, 0, 0, 0.14) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+.gal-textbox {
+  background: linear-gradient(180deg, rgba(24, 52, 138, 0.96), rgba(11, 24, 72, 0.98));
+  border: 3px solid #f4f7ff;
+  text-shadow: 2px 2px 0 #071033;
+}
+.gal-nameplate {
+  background: linear-gradient(180deg, #1e42ad, #11266e);
+  color: #ffe885;
+  border: 2px solid #f4f7ff;
+  box-shadow: 0 0 0 2px #080d1e;
+  text-shadow: 2px 2px 0 #071033;
+}
+.gal-chip {
+  background: #132872;
+  color: #ffe885;
+  border: 1px solid #d4e0ff;
+}
+.gal-mini-btn {
+  background: rgba(11, 24, 72, 0.85);
+  border: 1px solid rgba(244, 247, 255, 0.55);
+  color: #ffffff;
+}
+.gal-mini-btn:hover,
+.gal-mini-btn.active {
+  background: rgba(255, 232, 133, 0.22);
+  border-color: #ffe885;
+  color: #ffe885;
+}
+.gal-dock-avatar {
+  border-radius: 6px;
+  border: 3px solid #f4f7ff;
+  box-shadow: 0 0 0 2px #080d1e;
+}
+.gal-progress-fill { background: #ffe885; }

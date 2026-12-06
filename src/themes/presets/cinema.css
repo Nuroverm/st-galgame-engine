@@ -1,0 +1,102 @@
+/* ============================================================================
+   Theme Preset: cinema (日系 35mm 宽银幕电影 · 文艺字幕风)
+   Standalone drop-in theme built on st-galgame-engine default-theme.css
+   ============================================================================ */
+:root {
+  --st-font-body: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --st-font-display: var(--st-font-body);
+  --st-accent: #e0be86;
+  --st-accent-soft: rgba(224, 190, 134, 0.16);
+  --st-paper: rgba(11, 10, 9, 0.72);
+  --st-surface: #151311;
+  --st-shell-bg: #0c0b0a;
+  --st-stage-bg: #080706;
+  --st-ink: #f7f1e7;
+  --st-ink-2: #d4cab9;
+  --st-muted: #9a8f7d;
+  --st-line: rgba(224, 190, 134, 0.24);
+  --st-danger: #d96b59;
+  --st-night-paper: rgba(8, 7, 6, 0.86);
+  --st-night-ink: #f7f1e7;
+  --st-night-line: rgba(224, 190, 134, 0.28);
+  --st-radius-shell: 8px;
+  --st-radius-card: 6px;
+  --st-radius-btn: 4px;
+  --st-radius-pill: 4px;
+  --st-border-accent-w: 2px;
+  --st-blur: 10px;
+  --st-shadow-card: 0 18px 44px rgba(0, 0, 0, 0.55);
+  --st-bg-filter: sepia(0.22) contrast(1.06) brightness(0.86) saturate(0.85);
+  --st-sprite-shadow: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.56));
+}
+
+.theater-shell {
+  border: 1px solid rgba(224, 190, 134, 0.2);
+}
+.dlg-row {
+  background: rgba(24, 21, 18, 0.92);
+  border-color: rgba(224, 190, 134, 0.16);
+  border-radius: 6px;
+}
+.dlg-narr {
+  background: rgba(224, 190, 134, 0.06);
+  color: #cbbda6;
+  letter-spacing: 0.05em;
+}
+.th-play-btn {
+  background: #e0be86;
+  border-color: #e0be86;
+  color: #14110e;
+  border-radius: 4px;
+  letter-spacing: 0.08em;
+}
+.th-settings-btn {
+  background: transparent;
+  border-color: rgba(224, 190, 134, 0.32);
+  color: #e6dac6;
+  border-radius: 4px;
+}
+
+/* 电影上下暗色遮幅氛围 + 柔和底部字幕托底 */
+.gal-vignette {
+  background:
+    linear-gradient(180deg, rgba(8, 7, 6, 0.86) 0%, rgba(8, 7, 6, 0.86) 7%, transparent 12%, transparent 68%, rgba(8, 7, 6, 0.9) 100%);
+}
+.gal-textbox {
+  background: linear-gradient(180deg, rgba(12, 11, 10, 0.56), rgba(10, 9, 8, 0.86));
+  border: none;
+  border-top: 1px solid rgba(224, 190, 134, 0.3);
+  border-bottom: 1px solid rgba(224, 190, 134, 0.18);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+.gal-text-content { letter-spacing: 0.05em; }
+.gal-nameplate {
+  background: transparent;
+  border-left: none;
+  box-shadow: none;
+  color: #e7cca0;
+  letter-spacing: 0.2em;
+  padding: 2px 6px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+.gal-chip {
+  background: rgba(14, 12, 10, 0.65);
+  border: 1px solid rgba(224, 190, 134, 0.3);
+  color: #dfd2be;
+}
+.gal-mini-btn {
+  background: transparent;
+  border-color: rgba(224, 190, 134, 0.25);
+  color: rgba(245, 238, 226, 0.82);
+}
+.gal-mini-btn:hover,
+.gal-mini-btn.active {
+  background: rgba(224, 190, 134, 0.18);
+  border-color: #e0be86;
+  color: #fff;
+}
+.gal-dock-avatar {
+  border: 2px solid rgba(224, 190, 134, 0.72);
+  filter: sepia(0.1);
+}
+.gal-progress-fill { background: #e0be86; }

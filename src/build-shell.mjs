@@ -14,7 +14,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 export const DEFAULT_ENGINE_REPO = 'Nuroverm/st-galgame-engine';
-export const DEFAULT_ENGINE_REF = 'v1.1.1';
+export const DEFAULT_ENGINE_REF = 'v1.1.2';
+export const BUILT_IN_THEMES = ['default', 'cyberpunk', 'washi', 'retro-rpg', 'cinema', 'frosted-glass'];
 export const DEFAULT_CDN_HOSTS = [
   'testingcf.jsdelivr.net',
   'fastly.jsdelivr.net',
@@ -107,7 +108,8 @@ export async function buildShellHtmlDoc(options = {}) {
 
   const readFile = p => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
   const adapterCode = options.adapterCode ?? (options.adapterPath ? readFile(options.adapterPath) : '');
-  const cssCode = options.cssCode ?? (options.cssPath ? readFile(options.cssPath) : readDefaultThemeCss());
+  const themeName = typeof options.theme === 'string' && options.theme.trim() ? options.theme.trim() : 'default';
+  const cssCode = options.cssCode ?? (options.cssPath ? readFile(options.cssPath) : readThemeCss(themeName));
   const htmlShell = options.htmlCode ?? (options.htmlPath ? readFile(options.htmlPath) : readDefaultShellHtml());
 
   const configInit =
@@ -212,6 +214,20 @@ export function readDefaultThemeCss() {
   const srcPath = path.join(REPO_ROOT, 'src', 'themes', 'default', 'theme.css');
   const p = fs.existsSync(distPath) ? distPath : srcPath;
   return fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n').trim();
+}
+
+export function readThemeCss(themeName = 'default') {
+  const name = String(themeName || 'default').trim().toLowerCase();
+  if (!BUILT_IN_THEMES.includes(name)) {
+    throw new Error(`未知内置主题 "${themeName}"，可选主题：${BUILT_IN_THEMES.join(', ')}`);
+  }
+  if (name === 'default') return readDefaultThemeCss();
+  const distTheme = path.join(REPO_ROOT, 'dist', 'themes', `${name}.css`);
+  if (fs.existsSync(distTheme)) {
+    return fs.readFileSync(distTheme, 'utf8').replace(/\r\n/g, '\n').trim();
+  }
+  const presetPath = path.join(REPO_ROOT, 'src', 'themes', 'presets', `${name}.css`);
+  return readDefaultThemeCss() + '\n\n' + fs.readFileSync(presetPath, 'utf8').replace(/\r\n/g, '\n').trim();
 }
 
 export function readPreviewWorkbenchHtml() {

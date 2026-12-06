@@ -1,0 +1,85 @@
+/* ============================================================================
+   Theme Preset: washi (和风宣纸 · 祭典手账)
+   Standalone drop-in theme built on st-galgame-engine default-theme.css
+   ============================================================================ */
+:root {
+  --st-font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --st-font-display: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --st-accent: #b83c24;
+  --st-accent-soft: rgba(184, 60, 36, 0.11);
+  --st-paper: rgba(252, 247, 236, 0.96);
+  --st-surface: #fffdf7;
+  --st-shell-bg: #f5ecdc;
+  --st-stage-bg: #15100c;
+  --st-ink: #2b2118;
+  --st-ink-2: #5b4a3a;
+  --st-muted: #826f5a;
+  --st-line: rgba(140, 96, 54, 0.24);
+  --st-danger: #b42828;
+  --st-night-paper: rgba(24, 21, 31, 0.94);
+  --st-night-ink: #f6eedf;
+  --st-night-line: rgba(220, 184, 122, 0.3);
+  --st-radius-shell: 14px;
+  --st-radius-card: 14px;
+  --st-radius-btn: 9px;
+  --st-radius-pill: 999px;
+  --st-border-accent-w: 4px;
+  --st-blur: 8px;
+  --st-shadow-card: 0 12px 32px rgba(42, 26, 12, 0.28);
+  --st-bg-filter: sepia(0.1) saturate(1.06) brightness(0.98);
+  --st-sprite-shadow: drop-shadow(0 12px 24px rgba(38, 22, 10, 0.36));
+}
+
+.theater-shell {
+  background:
+    repeating-linear-gradient(90deg, rgba(160, 120, 70, 0.03) 0 1px, transparent 1px 28px),
+    var(--st-shell-bg);
+  border: 1px solid rgba(154, 110, 62, 0.32);
+}
+.dlg-row {
+  background: #fffcf4;
+  border-color: rgba(164, 122, 74, 0.24);
+}
+.dlg-narr {
+  background: rgba(164, 122, 74, 0.08);
+  border-left: 3px solid rgba(184, 60, 36, 0.45);
+  color: #5c4936;
+}
+.th-play-btn {
+  background: linear-gradient(135deg, #c44127, #9e2d18);
+  border-color: #9e2d18;
+  box-shadow: 0 6px 16px rgba(158, 45, 24, 0.28);
+}
+.th-settings-btn {
+  background: #fffaf0;
+  border-color: rgba(154, 110, 62, 0.34);
+  color: #523d2a;
+}
+
+.gal-textbox {
+  border: 1px solid rgba(168, 128, 78, 0.36);
+  border-left: 4px solid var(--char-color, #b83c24);
+  background:
+    radial-gradient(circle at 96% 12%, rgba(214, 168, 92, 0.14), transparent 34%),
+    var(--st-paper);
+}
+.gal-nameplate {
+  border: 1px solid rgba(168, 128, 78, 0.32);
+  border-left: 4px solid var(--char-color, #b83c24);
+  letter-spacing: 0.04em;
+}
+.gal-dock-avatar {
+  border: 3px solid #f7ebd2;
+  box-shadow: 0 0 0 2px rgba(184, 60, 36, 0.55), 0 8px 22px rgba(0, 0, 0, 0.36);
+}
+.gal-mini-btn {
+  background: rgba(255, 250, 240, 0.9);
+  border-color: rgba(154, 110, 62, 0.3);
+  color: #4f3d2b;
+}
+.gal-mini-btn.active {
+  background: rgba(184, 60, 36, 0.14);
+  border-color: #b83c24;
+  color: #a63019;
+}
+.gal-progress-fill { background: linear-gradient(90deg, #d69c46, #b83c24); }

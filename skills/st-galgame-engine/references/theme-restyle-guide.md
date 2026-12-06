@@ -1,11 +1,20 @@
-# AI 快速换肤指南（基于官方原生默认模板 + 实时预览工作台）
+# 6 套内置成品风格 & AI 快速换肤指南（含实时预览工作台）
 
-`st-galgame-engine@v1.1.1` 原生内置了一套完整的默认前端模板与实时预览台：
-- **默认 HTML 骨架**：`dist/default-shell.html`（CDN：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/default-shell.html`）
-- **默认令牌化样式**：`dist/default-theme.css`（CDN：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/default-theme.css`）
-- **实时多端预览台**：`dist/preview-workbench.html`
+`st-galgame-engine@v1.1.2` 原生内置了 **6 套可直接拿来用的单文件风格模板** 与 **6 主题实时预览台**（每套成品主题均已内置 `ZONE B` 引擎排版与手机横竖屏防切头契约）：
+- **默认 HTML 骨架**：`dist/default-shell.html`（CDN：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/default-shell.html`）
+- **实时多端 6 主题预览台**：`dist/preview-workbench.html`（支持 `?theme=<name>` 直达任意风格）
+- **6 套单文件直连风格 CSS**（CDN 前缀：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/themes/`）：
 
-这套模板专门为 **“其他 AI 模型或开发者 1 分钟快速改造成任意视觉风格”** 设计，内部被清晰切分为两大区域：
+| 主题名 (`--theme`) | 风格定位 | 适用题材 | 独立成品文件 |
+| :--- | :--- | :--- | :--- |
+| **`default`** | 原生极简现代 | 现代日常、轻小说、通用百搭 | `default.css`（别名 `dist/default-theme.css`） |
+| **`cyberpunk`** | 赛博霓虹 · 战术终端 | 科幻、机甲、都市异能、赛博朋克 | `cyberpunk.css` |
+| **`washi`** | 和风宣纸 · 祭典手账 | 和风、古风、民俗怪谈、温泉旅馆、岛屿物语 | `washi.css` |
+| **`retro-rpg`** | 90s 复古 JRPG · 像素蓝窗 | 勇者冒险、像素 RPG、西幻怀旧、地牢探险 | `retro-rpg.css` |
+| **`cinema`** | 日系 35mm 宽银幕电影 | 文艺群像、悬疑推理、公路片、电影感叙事 | `cinema.css` |
+| **`frosted-glass`** | 苹果极简 · 磨砂玻璃手游 | 现代恋爱、校园甜宠、轻奢手游、清爽竖屏卡 | `frosted-glass.css` |
+
+> **最佳实践**：AI 帮用户换肤前，**先选最接近目标题材的内置主题作为基底**（`init --theme <name>` 或直接 `build --theme <name>`），再只微调 `ZONE A` 变量或装饰细节，速度和视觉完成度最高！
 
 ---
 
@@ -37,19 +46,29 @@
 
 ## 二、AI 快速换肤 + 实时预览标准 4 步流
 
-1. **一键初始化带预览台的工作区**：
+1. **一键初始化带预览台的工作区（先选最接近题材的内置主题）**：
    ```bash
-   node bin/st-galgame-engine.mjs init ./my-skin --preset full
+   node bin/st-galgame-engine.mjs themes
+   node bin/st-galgame-engine.mjs init ./my-skin --preset full --theme washi
    ```
-   会自动生成：`adapter.js`、`skin.html`、`skin.css`、**`preview.html`（实时预览工作台）**、`preview-stage.html`、`worldbook-theater-rules.md`。
-2. **修改 `skin.css` 的 ZONE A（及按需微调 `skin.html`）**：
+   会自动生成：`adapter.js`、`skin.html`、`skin.css`（已填入对应内置主题的完整 CSS）、**`preview.html`（6 主题实时预览工作台）**、`preview-stage.html`、`worldbook-theater-rules.md`。
+2. **如需继续微调，修改 `skin.css` 的 ZONE A（及按需微调装饰层）**：
    - 先改 `:root` 变量定下字体、主色、圆角、毛玻璃与背景调色滤镜；
    - 如需特色装饰（扫描线、电影黑边、和纸纹路、霓虹边框），直接追加装饰类，不破坏 ZONE B。
 3. **打开 `preview.html` 实机多端验收**：
-   - 顶部工具条自带 **「桌面宽屏」 / 「手机竖屏 390×844」 / 「手机矮横屏 667×375」 / 「昼/夜切换」 / 「刷新皮肤」**；
+   - 顶部工具条自带 **「桌面宽屏」 / 「手机竖屏 390×844」 / 「手机矮横屏 667×375」 / 6 套真实风格直切 / 「昼/夜切换」 / 「刷新皮肤」**；
    - 确认 3 个视口下均无切头、无按钮多行塌陷、无横向滚动条、立绘与头像显示正常。
 4. **一键打包出 SillyTavern 正则壳与成品预览台**：
    ```bash
+   # 直接选用内置风格零手写打包（省略 --html 与 --css）
+   node bin/st-galgame-engine.mjs build \
+     --adapter ./my-skin/adapter.js \
+     --theme cyberpunk \
+     --out ./my-skin/dist/theater-cdn-shell.html \
+     --regex-json ./my-skin/dist/regex-theater.json \
+     --preview-out ./my-skin/dist/preview-final.html
+
+   # 或传入你二创修改后的自定义皮肤
    node bin/st-galgame-engine.mjs build \
      --adapter ./my-skin/adapter.js \
      --html ./my-skin/skin.html \
@@ -58,7 +77,6 @@
      --regex-json ./my-skin/dist/regex-theater.json \
      --preview-out ./my-skin/dist/preview-final.html
    ```
-   > **懒人零手写模式**：如果暂时不需要改皮肤，直接省略 `--html` 和 `--css`（只传 `--adapter` 和 `--out`），编译器会自动打包官方原生默认模板！
 
 ---
 

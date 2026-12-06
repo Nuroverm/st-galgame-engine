@@ -1,0 +1,95 @@
+/* ============================================================================
+   Theme Preset: frosted-glass (极简磨砂玻璃 · 现代轻盈手游风)
+   Standalone drop-in theme built on st-galgame-engine default-theme.css
+   ============================================================================ */
+:root {
+  --st-font-body: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+  --st-font-display: var(--st-font-body);
+  --st-accent: #3b82f6;
+  --st-accent-soft: rgba(59, 130, 246, 0.13);
+  --st-paper: rgba(255, 255, 255, 0.72);
+  --st-surface: rgba(255, 255, 255, 0.82);
+  --st-shell-bg: linear-gradient(145deg, #e7f0fb 0%, #f4f6fb 55%, #faefe8 100%);
+  --st-stage-bg: #dce8f6;
+  --st-ink: #162233;
+  --st-ink-2: #475a74;
+  --st-muted: #6c809a;
+  --st-line: rgba(255, 255, 255, 0.78);
+  --st-danger: #e11d48;
+  --st-night-paper: rgba(15, 23, 42, 0.72);
+  --st-night-ink: #f8fafc;
+  --st-night-line: rgba(255, 255, 255, 0.22);
+  --st-radius-shell: 24px;
+  --st-radius-card: 24px;
+  --st-radius-btn: 999px;
+  --st-radius-pill: 999px;
+  --st-border-accent-w: 0px;
+  --st-blur: 24px;
+  --st-shadow-card: 0 16px 42px rgba(20, 44, 80, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --st-bg-filter: brightness(1.06) saturate(1.12);
+  --st-sprite-shadow: drop-shadow(0 18px 28px rgba(24, 46, 78, 0.26));
+}
+
+.theater-shell {
+  background: linear-gradient(145deg, #e8f1fc 0%, #f5f7fc 55%, #fbf0e9 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 14px 36px rgba(28, 52, 88, 0.1);
+}
+.dlg-row {
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-left: 4px solid var(--char-color, #3b82f6);
+  border-radius: 18px;
+}
+.dlg-narr {
+  background: rgba(255, 255, 255, 0.56);
+  border-radius: 14px;
+  color: #4a607d;
+}
+.th-play-btn {
+  background: linear-gradient(135deg, #2563eb, #38bdf8);
+  border: none;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+}
+.th-settings-btn {
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 4px 14px rgba(28, 52, 88, 0.08);
+}
+
+.gal-vignette {
+  background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.14), rgba(16, 36, 68, 0.16) 100%);
+}
+.gal-textbox {
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+}
+.gal-nameplate {
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  color: var(--char-color, #1e40af);
+}
+.gal-chip {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(14px);
+}
+.gal-mini-btn {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(37, 99, 235, 0.15);
+  color: #20324a;
+}
+.gal-mini-btn.active {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  border-color: transparent;
+  color: #fff;
+}
+.gal-dock-avatar {
+  border: 3px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 26px rgba(22, 46, 82, 0.24);
+}
+.gal-progress-fill { background: linear-gradient(90deg, #3b82f6, #38bdf8); }

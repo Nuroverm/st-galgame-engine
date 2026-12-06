@@ -1,0 +1,96 @@
+/* ============================================================================
+   Theme Preset: cyberpunk (赛博霓虹 · 战术终端)
+   Standalone drop-in theme built on st-galgame-engine default-theme.css
+   ============================================================================ */
+:root {
+  --st-font-body: "JetBrains Mono", "Cascadia Mono", Consolas, "PingFang SC", monospace;
+  --st-font-display: var(--st-font-body);
+  --st-accent: #00f0ff;
+  --st-accent-soft: rgba(0, 240, 255, 0.14);
+  --st-paper: rgba(6, 13, 27, 0.88);
+  --st-surface: #0b162c;
+  --st-shell-bg: #050a15;
+  --st-stage-bg: #040710;
+  --st-ink: #e8f8ff;
+  --st-ink-2: #9bc8e4;
+  --st-muted: #6797b8;
+  --st-line: rgba(0, 240, 255, 0.32);
+  --st-danger: #ff2a7f;
+  --st-night-paper: rgba(4, 9, 20, 0.94);
+  --st-night-ink: #f0faff;
+  --st-night-line: rgba(255, 42, 127, 0.42);
+  --st-radius-shell: 6px;
+  --st-radius-card: 4px;
+  --st-radius-btn: 2px;
+  --st-radius-pill: 2px;
+  --st-border-accent-w: 4px;
+  --st-blur: 12px;
+  --st-shadow-card: 0 14px 38px rgba(0, 0, 0, 0.65), inset 0 0 24px rgba(0, 240, 255, 0.08);
+  --st-bg-filter: hue-rotate(176deg) saturate(1.58) brightness(0.46) contrast(1.26);
+  --st-sprite-shadow: drop-shadow(-5px 0 16px rgba(0, 240, 255, 0.42)) drop-shadow(5px 0 16px rgba(255, 42, 127, 0.34));
+}
+
+.theater-shell {
+  border: 1px solid rgba(0, 240, 255, 0.32);
+  box-shadow: 0 0 24px rgba(0, 240, 255, 0.08), inset 0 0 0 1px rgba(255, 42, 127, 0.14);
+}
+.dlg-row {
+  background: rgba(11, 22, 44, 0.92);
+  border-color: rgba(0, 240, 255, 0.24);
+  border-radius: 4px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+}
+.dlg-narr {
+  background: rgba(0, 240, 255, 0.06);
+  border-left: 2px solid rgba(255, 42, 127, 0.65);
+  border-radius: 2px;
+  color: #8cc2df;
+}
+.th-play-btn {
+  border-radius: 2px;
+  background: linear-gradient(90deg, #00d8f0, #00a8ff);
+  color: #031018;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.th-settings-btn {
+  border-radius: 2px;
+  background: rgba(0, 240, 255, 0.08);
+  border-color: rgba(0, 240, 255, 0.38);
+  color: #00f0ff;
+}
+
+.gal-atmo-overlay {
+  background:
+    linear-gradient(rgba(0, 240, 255, 0.055) 1px, transparent 1px) 0 0 / 42px 42px,
+    linear-gradient(90deg, rgba(0, 240, 255, 0.055) 1px, transparent 1px) 0 0 / 42px 42px;
+}
+.gal-nameplate {
+  background: #00f0ff;
+  color: #031018;
+  border-left: none;
+  letter-spacing: 0.08em;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
+  padding: 4px 18px 4px 12px;
+}
+.gal-chip {
+  background: rgba(255, 42, 127, 0.16);
+  border: 1px solid rgba(255, 42, 127, 0.55);
+  color: #ff69a4;
+}
+.gal-textbox {
+  border: 1px solid rgba(0, 240, 255, 0.38);
+  border-left: 4px solid #00f0ff;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+}
+.gal-mini-btn {
+  background: rgba(0, 240, 255, 0.08);
+  border-color: rgba(0, 240, 255, 0.32);
+  color: #a9e9ff;
+}
+.gal-mini-btn:hover { background: rgba(0, 240, 255, 0.2); color: #fff; }
+.gal-mini-btn.active { background: #ff2a7f; border-color: #ff2a7f; color: #fff; }
+.gal-mini-btn.danger { border-color: rgba(255, 42, 127, 0.55); color: #ff6aa3; }
+.gal-dock-avatar { border-color: #00f0ff; box-shadow: 0 0 18px rgba(0, 240, 255, 0.45); }
+.gal-progress-fill { background: linear-gradient(90deg, #00f0ff, #ff2a7f); }

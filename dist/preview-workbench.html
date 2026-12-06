@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>st-galgame-engine · 前端风格快速预览工作台</title>
+<title>st-galgame-engine · 6 套原生主题实时多端预览台</title>
 <style>
   * { box-sizing: border-box; }
   html, body {
@@ -33,7 +33,7 @@
   .wb-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .wb-label { font-size: 11.5px; color: #8da2c6; margin-right: 2px; }
   .wb-btn {
-    padding: 5px 11px;
+    padding: 5px 10px;
     border-radius: 8px;
     border: 1px solid #304266;
     background: #1b2740;
@@ -77,7 +77,7 @@
 <body>
 <header class="wb-bar">
   <div class="wb-brand">
-    <span>🎨 st-galgame-engine · 前端模板实时预览台</span>
+    <span>🎨 st-galgame-engine · 原生主题实时预览台</span>
   </div>
   <div class="wb-group">
     <span class="wb-label">视口:</span>
@@ -86,11 +86,13 @@
     <button type="button" class="wb-btn" data-vp="landscape">手机矮横屏 667×375</button>
   </div>
   <div class="wb-group">
-    <span class="wb-label">Token 一键换肤示例:</span>
+    <span class="wb-label">6 套内置主题:</span>
     <button type="button" class="wb-btn active" data-theme="default">默认清雅</button>
-    <button type="button" class="wb-btn" data-theme="washi">和纸暖金</button>
-    <button type="button" class="wb-btn" data-theme="cyber">赛博霓虹</button>
-    <button type="button" class="wb-btn" data-theme="cinema">暗夜胶片</button>
+    <button type="button" class="wb-btn" data-theme="washi">和风宣纸</button>
+    <button type="button" class="wb-btn" data-theme="cyberpunk">赛博霓虹</button>
+    <button type="button" class="wb-btn" data-theme="retro-rpg">复古JRPG</button>
+    <button type="button" class="wb-btn" data-theme="cinema">35mm电影</button>
+    <button type="button" class="wb-btn" data-theme="frosted-glass">磨砂玻璃</button>
     <button type="button" class="wb-btn" id="btnNight">昼 / 夜</button>
     <button type="button" class="wb-btn" id="btnReload">刷新皮肤</button>
   </div>
@@ -105,38 +107,61 @@
 <script>
 window.__ST_GALGAME_PREVIEW_HOST__ = true;
 (function () {
-  // 支持通过 ?target=./your-preview.html 指定预览目标；默认指向同目录生成的 preview-stage.html 或内联源码
-  const THEME_PRESETS = {
-    default: '',
-    washi: ':root{--st-accent:#b84326;--st-accent-soft:rgba(184,67,38,.12);--st-paper:rgba(251,245,233,.96);--st-shell-bg:#f5ede0;--st-ink:#2b2118;--st-line:rgba(140,90,50,.22);--st-radius-card:12px;--st-bg-filter:sepia(.12) saturate(1.06);}',
-    cyber: ':root{--st-accent:#00e5ff;--st-accent-soft:rgba(0,229,255,.15);--st-paper:rgba(7,15,30,.90);--st-surface:#0d1a30;--st-shell-bg:#060c18;--st-ink:#e6f7ff;--st-ink-2:#93c5e6;--st-muted:#6da3c7;--st-line:rgba(0,229,255,.32);--st-radius-card:4px;--st-radius-btn:2px;--st-bg-filter:hue-rotate(175deg) saturate(1.5) brightness(.52) contrast(1.25);--st-sprite-shadow:drop-shadow(-4px 0 14px rgba(0,229,255,.45)) drop-shadow(4px 0 14px rgba(255,42,127,.35));}',
-    cinema: ':root{--st-accent:#d6a766;--st-accent-soft:rgba(214,167,102,.16);--st-paper:rgba(16,14,12,.88);--st-surface:#171412;--st-shell-bg:#0f0d0c;--st-ink:#f5efe4;--st-ink-2:#cfc4b2;--st-muted:#9f927e;--st-line:rgba(231,204,160,.24);--st-font-body:"Noto Serif SC","Songti SC",Georgia,serif;--st-radius-card:6px;--st-bg-filter:sepia(.25) contrast(1.06) brightness(.86);}'
-  };
-
+  const CDN_THEME_BASE = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/themes/';
   const params = new URLSearchParams(location.search);
   const targetUrl = params.get('target') || './preview-stage.html';
   const frame = document.getElementById('wbFrame');
   const shell = document.getElementById('wbShell');
-  let activeTheme = 'default';
+  let activeTheme = params.get('theme') || 'default';
   let nightMode = false;
+
+  function resolveThemeCssUrl(name) {
+    // 若预览台位于 dist/ 下，优先直接读本地 ./themes/<name>.css，失败自动降级到 CDN
+    try {
+      return new URL('./themes/' + name + '.css', location.href).href;
+    } catch (_) {
+      return CDN_THEME_BASE + name + '.css';
+    }
+  }
 
   function applyThemeToFrame() {
     try {
       const doc = frame.contentDocument;
       if (!doc || !doc.head) return;
-      let styleEl = doc.getElementById('wb-theme-override');
-      if (!styleEl) {
-        styleEl = doc.createElement('style');
-        styleEl.id = 'wb-theme-override';
-        doc.head.appendChild(styleEl);
+      let linkEl = doc.getElementById('wb-theme-link');
+      if (activeTheme === 'default') {
+        if (linkEl) linkEl.remove();
+      } else {
+        if (!linkEl) {
+          linkEl = doc.createElement('link');
+          linkEl.id = 'wb-theme-link';
+          linkEl.rel = 'stylesheet';
+          linkEl.onerror = function () {
+            if (linkEl.dataset.cdnTried !== '1') {
+              linkEl.dataset.cdnTried = '1';
+              linkEl.href = CDN_THEME_BASE + activeTheme + '.css';
+            }
+          };
+          doc.head.appendChild(linkEl);
+        }
+        linkEl.dataset.cdnTried = '0';
+        linkEl.href = resolveThemeCssUrl(activeTheme);
       }
-      styleEl.textContent = THEME_PRESETS[activeTheme] || '';
       if (doc.body) doc.body.classList.toggle('is-night-phase', nightMode);
     } catch (_) {}
   }
 
   frame.addEventListener('load', applyThemeToFrame);
   frame.src = targetUrl;
+
+  // 若 URL 传了 ?theme=xxx，同步激活对应按钮
+  if (activeTheme !== 'default') {
+    const matchBtn = document.querySelector('[data-theme="' + activeTheme + '"]');
+    if (matchBtn) {
+      document.querySelectorAll('[data-theme]').forEach(b => b.classList.remove('active'));
+      matchBtn.classList.add('active');
+    }
+  }
 
   document.querySelectorAll('[data-vp]').forEach((btn) => {
     btn.addEventListener('click', () => {

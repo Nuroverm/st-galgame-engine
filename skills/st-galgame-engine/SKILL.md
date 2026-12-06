@@ -3,18 +3,19 @@ name: st-galgame-engine
 description: >-
   Integrate, restyle, preview, build, or troubleshoot the modular frontend/backend-separated
   SillyTavern & Web Galgame / 2.5D DRV3 / Live2D / 10-expression diff runtime engine
-  (Nuroverm/st-galgame-engine@v1.1.1). Use whenever a user wants to add a Galgame stage,
-  rapidly restyle the native built-in frontend template into another visual style with live
-  desktop/mobile preview, build inline theater dialogue streams, standalone wardrobe/expression
-  diff viewers, headless script parser/audio frontends, mobile portrait/landscape stage CSS,
-  SillyTavern <Theater> regex/worldbook rules, or pre-publish RGBA/WebM asset QC.
+  (Nuroverm/st-galgame-engine@v1.1.2). Use whenever a user wants to add a Galgame stage,
+  choose from the 6 built-in ready-to-use themes (default, cyberpunk, washi, retro-rpg,
+  cinema, frosted-glass) or rapidly restyle them with live desktop/mobile preview, build
+  inline theater dialogue streams, standalone wardrobe/expression diff viewers, headless
+  script parser/audio frontends, mobile portrait/landscape stage CSS, SillyTavern <Theater>
+  regex/worldbook rules, or pre-publish RGBA/WebM asset QC.
 ---
 
 # `st-galgame-engine` Universal Integration & Rapid Restyling Skill
 
-Use this skill to integrate or restyle the open-source runtime engine **`Nuroverm/st-galgame-engine`** (recommended immutable tag: **`v1.1.1`**) for any SillyTavern rolecard or standalone Web frontend.
+Use this skill to integrate or restyle the open-source runtime engine **`Nuroverm/st-galgame-engine`** (recommended immutable tag: **`v1.1.2`**) for any SillyTavern rolecard or standalone Web frontend.
 
-Core architecture rule: **never copy or fork `engine-core.js` / `wand-settings.js` into card projects.** Keep runtime logic on the shared CDN engine; use the **native built-in frontend template** (`dist/default-shell.html` + `dist/default-theme.css`) out of the box OR rapidly restyle its CSS tokens (`ZONE A`) with live verification in **`preview.html`**.
+Core architecture rule: **never copy or fork `engine-core.js` / `wand-settings.js` into card projects.** Keep runtime logic on the shared CDN engine; start from one of the **6 built-in ready-to-use native themes** (`default`, `cyberpunk`, `washi`, `retro-rpg`, `cinema`, `frosted-glass` in `dist/themes/*.css`), use it directly via `--theme <name>`, OR rapidly fine-tune its CSS tokens (`ZONE A`) with live verification in **`preview.html`**.
 
 ---
 
@@ -24,27 +25,30 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
 
 | Goal | Scripts to Load (4-mirror jsDelivr) | `modules` Config | Frontend Template Needed |
 | :--- | :--- | :--- | :--- |
-| **Native Zero-Code Full Theater + Stage + Wardrobe** | `dist/engine-core.js` + `dist/wand-settings.js` | All `true` (default) | Built-in `dist/default-shell.html` + `dist/default-theme.css` (omit `--html`/`--css` on `build`!) |
-| **Rapidly Restyled Custom Theme (with Live Preview)** | `dist/engine-core.js` (+ optional `wand-settings.js`) | Full or Stage-Only | Run `init` → edit `ZONE A` tokens in `skin.css` → inspect in `preview.html` (Desktop / 390×844 / 667×375) |
+| **Native Zero-Code Full Theater + Stage + Wardrobe** | `dist/engine-core.js` + `dist/wand-settings.js` | All `true` (default) | Pick any of the 6 built-in themes via `--theme default|cyberpunk|washi|retro-rpg|cinema|frosted-glass` (omit `--html`/`--css` on `build`!) |
+| **Rapidly Restyled Custom Theme (with Live Preview)** | `dist/engine-core.js` (+ optional `wand-settings.js`) | Full or Stage-Only | Run `init --theme <nearest>` → edit `ZONE A` tokens in `skin.css` → inspect in `preview.html` (Desktop / 390×844 / 667×375) |
 | **Stage-Only (No Inline Theater, No Built-in Dialog Box)** | `dist/engine-core.js` only | `{ dialogueStream: false, dialogueBox: false, wandSettings: false }` | `#galStage` + `.gal-bg` + `#galSpritesHost`; render your own Vue/React/HTML UI via `STGalgameEngine.on('step', ...)` |
 | **Standalone Wardrobe / Expression Diff Viewer Only** | `dist/wand-settings.js` only | `{ wandSettings: true }` | **Zero DOM required**; call `STGalgameWand.open()` or `STGalgameWand.resolvePreview(...)` |
 | **Pure Headless Library (Parser / Assets / Cache / Audio)** | `dist/engine-core.js` only | `{ autoMount: false }` | **Zero DOM required**; call `STGalgameEngine.parser`, `.assets`, `.audio`, `.prefs` |
 
 ### Production CDN URLs (Pin an Immutable Tag — Never `@main`)
-- Primary host: `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/`
-  - `engine-core.js`, `wand-settings.js`, `default-theme.css`, `default-shell.html`, `preview-workbench.html`
+- Primary host: `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/`
+  - Runtime: `engine-core.js`, `wand-settings.js`
+  - Shell & Workbench: `default-shell.html`, `preview-workbench.html`
+  - 6 Standalone Drop-In Themes (each bundles `ZONE B` mobile safety): `themes/default.css` (alias `default-theme.css`), `themes/cyberpunk.css`, `themes/washi.css`, `themes/retro-rpg.css`, `themes/cinema.css`, `themes/frosted-glass.css`
 - Fallback mirrors (in order): `fastly.jsdelivr.net`, `gcore.jsdelivr.net`, `cdn.jsdelivr.net`
-- Repo & 9 live examples (including 4 single-sprite style showcases + live preview workbench): `https://github.com/Nuroverm/st-galgame-engine` (`docs/ADAPTER-AND-API.md`, `docs/examples/index.html`).
+- Repo & live gallery (6 built-in themes + 9 runnable examples): `https://github.com/Nuroverm/st-galgame-engine` (`docs/ADAPTER-AND-API.md`, `docs/examples/index.html`).
 
 ---
 
 ## 2. Fast AI Restyling & Integration Workflow
 
-1. **Scaffold with built-in native template + live preview workbench**:
+1. **Pick the closest built-in theme & scaffold with live 6-theme preview workbench**:
    ```bash
-   node bin/st-galgame-engine.mjs init ./my-frontend --preset full
+   node bin/st-galgame-engine.mjs themes
+   node bin/st-galgame-engine.mjs init ./my-frontend --preset full --theme cyberpunk
    ```
-   Generates `adapter.js`, `skin.html`, `skin.css` (tokenized `ZONE A` + protected `ZONE B`), `preview.html` (Desktop / 390×844 Portrait / 667×375 Landscape / Day-Night / Token Preset switcher), `preview-stage.html`, and `worldbook-theater-rules.md`.
+   Generates `adapter.js`, `skin.html`, `skin.css` (compiled from the chosen built-in theme with tokenized `ZONE A` + protected `ZONE B`), `preview.html` (Desktop / 390×844 Portrait / 667×375 Landscape / Day-Night / 6 real built-in themes switcher), `preview-stage.html`, and `worldbook-theater-rules.md`.
 2. **Author `adapter.js`** from [adapter-template.js](./references/adapter-template.js):
    - Assign **globally unique persistence keys** per project (`storageKey`, `globalVarKey`, `syncEvent`, `prefKey`, `soundKey`, `cacheName`, `idbName`).
    - Pin `defaultAssetBaseUrl` to an immutable commit SHA or release tag (never `@main`).
@@ -57,7 +61,7 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
 4. **Run pre-publish Asset QC** (when managing sprite/WebM asset repos):
    - Run `python scripts/audit-assets.py /path/to/assets --emit-metrics metrics.json` ([audit-assets.py](./scripts/audit-assets.py)) to catch un-cutout RGB PNGs, headshot-cropped WebMs, or missing `alpha_mode=1`.
 5. **Compile & Gate for SillyTavern**:
-   - Use `node bin/st-galgame-engine.mjs build --adapter ./adapter.js --out ./dist/shell.html --regex-json ./dist/regex.json --preview-out ./dist/preview.html` (omit `--html`/`--css` to use the native default template directly, or pass your restyled `skin.html`/`skin.css`).
+   - Use `node bin/st-galgame-engine.mjs build --adapter ./adapter.js --theme washi --out ./dist/shell.html --regex-json ./dist/regex.json --preview-out ./dist/preview.html` (omit `--html`/`--css` to ship any of the 6 built-in themes directly via `--theme`, or pass your restyled `skin.html`/`skin.css`).
    - Follow [sillytavern-regex-guide.md](./references/sillytavern-regex-guide.md) and add `<Theater>` rules from [worldbook-theater-rules.md](./references/worldbook-theater-rules.md).
 
 ---

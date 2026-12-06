@@ -1,7 +1,7 @@
 # `st-galgame-engine`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Release](https://img.shields.io/badge/release-v1.1.1-2b5f8f.svg)](./CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.1.2-2b5f8f.svg)](./CHANGELOG.md)
 [![Zero Runtime Deps](https://img.shields.io/badge/runtime%20deps-0-3a7d5c.svg)](#目录结构)
 [![Agent Skill Included](https://img.shields.io/badge/Agent%20Skill-skills%2Fst--galgame--engine-c97a2b.svg)](#一分钟安装通用-agent-skill给所有-ai-编程助手用)
 
@@ -47,18 +47,27 @@ npx skills add Nuroverm/st-galgame-engine
 
 ## 快速引入（固定不可变 Tag，4 线 jsDelivr 容灾）
 
-生产环境请始终锁定不可变 Tag（如 **`@v1.1.1`**），避免上游更新意外影响旧卡：
+生产环境请始终锁定不可变 Tag（如 **`@v1.1.2`**），避免上游更新意外影响旧卡：
 
 - **引擎主内核**（~231 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/engine-core.js`
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/engine-core.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
 - **独立差分鉴赏 & 换装设置插件**（~50 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/wand-settings.js`
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/wand-settings.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
-- **官方原生默认前端模板 & 实时预览台（v1.1.1 新增，开箱即用 / 支持 AI 按 Token 秒换肤）**：
-  - 默认样式：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/default-theme.css`
-  - 默认骨架：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/default-shell.html`
-  - 实时预览台：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.1/dist/preview-workbench.html`
+- **官方原生 6 套开箱即用风格模板 & 实时预览台（v1.1.2 新增 5 套成品皮肤，直接复用 / 支持 AI 按 Token 秒二创）**：
+  - 默认骨架：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/default-shell.html`
+  - 实时 6 主题预览台：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.1.2/dist/preview-workbench.html`
+  - 单文件直连主题 CSS（每套均完整打包 `ZONE B` 引擎排版与手机横竖屏防切头安全契约，直接替换 `<link>` 或 `--theme <name>` 即可切换）：
+
+| 主题名 (`--theme`) | 风格定位 | 视觉特点 | 直连 CDN 样式文件 |
+| :--- | :--- | :--- | :--- |
+| **`default`** | 原生极简现代 | 清爽通透、昼夜自适应、百搭任何题材 | `dist/themes/default.css`（兼容 `dist/default-theme.css`） |
+| **`cyberpunk`** | 赛博霓虹 · 战术终端 | 青红双色霓虹光影、斜切 `clip-path` 对话舱、网格底纹、等宽字体 | `dist/themes/cyberpunk.css` |
+| **`washi`** | 和风宣纸 · 祭典手账 | 暖米宣纸质感、朱砂红印章点缀、典雅宋体名牌、暖光调色 | `dist/themes/washi.css` |
+| **`retro-rpg`** | 90s 复古 JRPG · 像素蓝窗 | 经典深蓝渐变双白边窗口、CRT 扫描线、方形像素头像框、金黄字色 | `dist/themes/retro-rpg.css` |
+| **`cinema`** | 日系 35mm 宽银幕电影 | 上下电影黑边遮幅氛围、暖金胶片调色、通透宋体无框字幕感 | `dist/themes/cinema.css` |
+| **`frosted-glass`** | 苹果极简 · 磨砂玻璃手游 | 高透 `blur(24px)` 液态玻璃气泡、24px 大圆角胶囊按钮、清亮天蓝氛围 | `dist/themes/frosted-glass.css` |
 
 > **按需裁减示例**：
 > - **只要差分换装面板（不要小剧场、不要舞台）**：仅引入 `dist/wand-settings.js`，直接调用 `STGalgameWand.open()`。
@@ -70,23 +79,27 @@ npx skills add Nuroverm/st-galgame-engine
 ## 零依赖 CLI 快速脚手架与构建
 
 ```bash
-# 1. 初始化前端工作区（自动带原生默认模板 + 实时多端预览台 preview.html）
-node bin/st-galgame-engine.mjs init ./my-frontend --preset full
+# 0. 查看全部 6 套内置风格模板名
+node bin/st-galgame-engine.mjs themes
 
-# 2A. 懒人零手写模式：不传 --html/--css，直接使用官方原生默认模板编译 + 生成预览台与正则 JSON
+# 1. 初始化前端工作区（可用 --theme 直接选任意风格起手，自带 6 主题实时预览台 preview.html）
+node bin/st-galgame-engine.mjs init ./my-frontend --preset full --theme cyberpunk
+
+# 2A. 懒人零手写模式：直接指定 --theme 即可用内置成品风格编译 + 生成预览台与正则 JSON
 node bin/st-galgame-engine.mjs build \
   --adapter ./my-frontend/adapter.js \
-  --ref v1.1.1 \
+  --theme washi \
+  --ref v1.1.2 \
   --out ./my-frontend/dist/theater-cdn-shell.html \
   --regex-json ./my-frontend/dist/regex-theater.json \
   --preview-out ./my-frontend/dist/preview.html
 
-# 2B. 自定义/AI 换肤模式：改完 skin.css 的 ZONE A 变量后传入编译
+# 2B. 自定义/AI 换肤模式：基于任意内置风格微调 skin.css 后传入编译
 node bin/st-galgame-engine.mjs build \
   --adapter ./my-frontend/adapter.js \
   --html ./my-frontend/skin.html \
   --css ./my-frontend/skin.css \
-  --ref v1.1.1 \
+  --ref v1.1.2 \
   --out ./my-frontend/dist/theater-cdn-shell.html \
   --streaming-out ./my-frontend/dist/theater-streaming.html \
   --regex-json ./my-frontend/dist/regex-theater.json
@@ -99,18 +112,28 @@ node bin/st-galgame-engine.mjs build \
 ```text
 st-galgame-engine/
 ├─ bin/
-│  └─ st-galgame-engine.mjs        # 零依赖脚手架与编译 CLI（init / build）
+│  └─ st-galgame-engine.mjs        # 零依赖脚手架与编译 CLI（themes / init / build）
 ├─ src/
 │  ├─ engine-core.js               # 满血主引擎源码（零单卡硬编码 + 模块开关 + STGalgameEngine API）
 │  ├─ wand-settings.js             # 独立差分鉴赏与设置插件源码（STGalgameWand API）
-│  ├─ build-shell.mjs              # 通用 CDN/离线瘦壳编译器（内置 5 道出厂硬门禁）
-│  └─ sync-dist.mjs                # 同步 src/ -> dist/ 并执行护栏与语法校验
+│  ├─ build-shell.mjs              # 通用 CDN/离线瘦壳编译器（内置 5 道出厂硬门禁 + 6 主题支持）
+│  ├─ sync-dist.mjs                # 同步 src/ -> dist/（编译 6 套独立成品主题 CSS + 语法护栏）
+│  └─ themes/
+│     ├─ default/                  # 原生默认骨架、令牌化主样式、6 主题实时预览台源码
+│     └─ presets/                  # 5 套成品风格覆盖层（cyberpunk / washi / retro-rpg / cinema / frosted-glass）
 ├─ dist/
 │  ├─ engine-core.js               # CDN 生产产物
 │  ├─ wand-settings.js             # CDN 生产产物
 │  ├─ default-shell.html           # 官方原生默认前端 HTML 模板（开箱即用）
-│  ├─ default-theme.css            # 官方原生令牌化 CSS（ZONE A 自由换肤 / ZONE B 安全契约）
-│  ├─ preview-workbench.html       # 桌面 / 手机竖屏 / 矮横屏 / Token 一键换肤实时预览台
+│  ├─ default-theme.css            # 官方原生默认主题 CSS（ZONE A 换肤 / ZONE B 安全契约）
+│  ├─ themes/                      # 6 套单文件直连成品主题 CSS（每套均含完整移动端安全契约）
+│  │  ├─ default.css               # 原生极简
+│  │  ├─ cyberpunk.css             # 赛博霓虹 · 战术终端
+│  │  ├─ washi.css                 # 和风宣纸 · 祭典手账
+│  │  ├─ retro-rpg.css             # 90s 复古 JRPG · 像素蓝窗
+│  │  ├─ cinema.css                # 日系 35mm 宽银幕电影
+│  │  └─ frosted-glass.css         # 苹果极简 · 磨砂玻璃手游
+│  ├─ preview-workbench.html       # 桌面 / 手机竖屏 / 矮横屏 / 6 套真实风格一键切换预览台
 │  └─ streaming-template.html      # SillyTavern 流式防炸屏过渡模板
 ├─ skills/
 │  └─ st-galgame-engine/           # 通用开源 Agent Skill（支持 npx skills add 一键安装）
@@ -120,7 +143,7 @@ st-galgame-engine/
 ├─ docs/
 │  ├─ ADAPTER-AND-API.md           # 完整接口适配手册与最小 DOM/CSS 契约
 │  └─ examples/
-│     ├─ index.html                # 一键预览 8 套实例的画廊导航页
+│     ├─ index.html                # 一键预览 6 套原生主题 + 9 套代码实例的画廊导航页
 │     ├─ assets/                   # 单立绘复用示例素材（仅 1 张立绘 + 1 张背景）
 │     ├─ 01-full-theater-and-stage.html
 │     ├─ 02-stage-only-custom-dialog.html

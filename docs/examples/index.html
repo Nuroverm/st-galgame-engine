@@ -80,6 +80,7 @@
     letter-spacing: .04em;
   }
   .t-cyber { background: rgba(0, 240, 255, .14); color: #00f0ff; }
+  .t-washi { background: rgba(235, 138, 92, .18); color: #f6b28b; }
   .t-retro { background: rgba(255, 232, 133, .16); color: #ffe885; }
   .t-film  { background: rgba(231, 204, 160, .18); color: #e7cca0; }
   .t-glass { background: rgba(96, 165, 250, .18); color: #7cc0ff; }
@@ -110,23 +111,67 @@
     </div>
   </section>
 
-  <h2>一、官方原生默认模板 & 单立绘多风格换肤实例</h2>
+  <h2>一、6 套开箱即用原生风格模板（实时 6 主题预览台一键直达）</h2>
   <div class="grid">
-    <a class="card" href="../../dist/preview-workbench.html?target=../docs/examples/09-native-default-template.html">
+    <a class="card" href="../../dist/preview-workbench.html?target=../docs/examples/09-native-default-template.html&theme=default">
       <div>
-        <span class="tag t-cyber">LIVE WORKBENCH</span>
-        <h3>实时风格预览工作台（桌面 / 手机横竖屏 / 一键换肤）</h3>
-        <p>内置实时预览台：一键切换桌面宽屏、手机竖屏 390×844、手机矮横屏 667×375 与 4 套 CSS Token 主题，方便人类和 AI 边改样式边验收。</p>
+        <span class="tag t-glass">THEME · DEFAULT</span>
+        <h3>原生极简现代（default）</h3>
+        <p>清爽通透、昼夜自适应、百搭所有题材。在预览台支持一键切桌面 / 390×844 竖屏 / 667×375 矮横屏。</p>
       </div>
-      <span class="open-link">打开预览台 →</span>
+      <span class="open-link">在预览台打开 →</span>
     </a>
+    <a class="card" href="../../dist/preview-workbench.html?target=../docs/examples/09-native-default-template.html&theme=cyberpunk">
+      <div>
+        <span class="tag t-cyber">THEME · CYBERPUNK</span>
+        <h3>赛博霓虹 · 战术终端（cyberpunk）</h3>
+        <p>青红霓虹光影 + 斜切 <code>clip-path</code> 对话舱 + 扫描网格背景 + 等宽终端字体，直接 <code>--theme cyberpunk</code> 打包。</p>
+      </div>
+      <span class="open-link">在预览台打开 →</span>
+    </a>
+    <a class="card" href="../../dist/preview-workbench.html?target=../docs/examples/09-native-default-template.html&theme=washi">
+      <div>
+        <span class="tag t-washi">THEME · WASHI</span>
+        <h3>和风宣纸 · 祭典手账（washi）</h3>
+        <p>暖米宣纸底色 + 朱砂红印章点缀 + 宋体典雅名牌 + 暖调滤镜，适配和风、古风、民俗怪谈与岛屿物语。</p>
+      </div>
+      <span class="open-link">在预览台打开 →</span>
+    </a>
+    <a class="card" href="../../dist/preview-workbench.html?target=../docs/examples/09-native-default-template.html&theme=retro-rpg">
+      <div>
+        <span class="tag t-retro">THEME · RETRO-RPG</span>
+        <h3>90s 复古 JRPG 像素蓝窗（retro-rpg）</h3>
+        <p>双白线经典深蓝渐变窗口 + CRT 扫描线氛围 + 方形像素头像框 + 金黄字色，怀旧感拉满。</p>
+      </div>
+      <span class="open-link">在预览台打开 →</span>
+    </a>
+    <a class="card" href="../../dist/preview-workbench.html?target=../docs/examples/09-native-default-template.html&theme=cinema">
+      <div>
+        <span class="tag t-film">THEME · CINEMA</span>
+        <h3>日系 35mm 宽银幕电影（cinema）</h3>
+        <p>上下电影黑边遮幅氛围 + 暖金胶片调色 + 通透无框宋体字幕区，专为文艺、悬疑、群像叙事打造。</p>
+      </div>
+      <span class="open-link">在预览台打开 →</span>
+    </a>
+    <a class="card" href="../../dist/preview-workbench.html?target=../docs/examples/09-native-default-template.html&theme=frosted-glass">
+      <div>
+        <span class="tag t-glass">THEME · FROSTED-GLASS</span>
+        <h3>苹果极简 · 磨砂玻璃手游（frosted-glass）</h3>
+        <p>高透 <code>blur(24px)</code> 液态玻璃气泡 + 24px 大圆角胶囊按钮 + 清亮天蓝氛围，现代轻奢手感。</p>
+      </div>
+      <span class="open-link">在预览台打开 →</span>
+    </a>
+  </div>
+
+  <h2>二、单立绘独立 HTML 换肤实例（完全自绘 DOM 演示）</h2>
+  <div class="grid">
     <a class="card" href="./09-native-default-template.html">
       <div>
         <span class="tag t-glass">NATIVE DEFAULT</span>
-        <h3>09 · 官方原生默认模板（开箱即用）</h3>
-        <p>零手写 HTML/CSS：直接复用内置 <code>dist/default-shell.html</code> + <code>dist/default-theme.css</code>，自带完整小剧场、2.5D 舞台与手机横竖屏防切头。</p>
+        <h3>09 · 官方原生默认模板独立页（零手写 CSS）</h3>
+        <p>直接引入 <code>dist/default-theme.css</code> + <code>dist/default-shell.html</code>，零手写样式即可获得楼层小剧场、全屏 2.5D 舞台与差分设置。</p>
       </div>
-      <span class="open-link">打开预览 →</span>
+      <span class="open-link">打开独立页 →</span>
     </a>
     <a class="card" href="./05-style-cyberpunk-hud.html">
       <div>
@@ -162,7 +207,7 @@
     </a>
   </div>
 
-  <h2>二、按需拆模块架构实例（想要哪块就接哪块）</h2>
+  <h2>三、按需拆模块架构实例（想要哪块就接哪块）</h2>
   <div class="grid">
     <a class="card" href="./01-full-theater-and-stage.html">
       <div>

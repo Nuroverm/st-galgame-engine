@@ -22,3 +22,18 @@ for (const [srcRel, dstName] of [
   fs.writeFileSync(path.join(root, 'dist', dstName), content, 'utf8');
   console.log(`Synced dist/${dstName} (${Buffer.byteLength(content, 'utf8').toLocaleString()} B)`);
 }
+
+// 打包 6 套开箱即用的单文件完整主题 CSS 到 dist/themes/<name>.css（内置 ZONE B 安全契约，单 <link> 直插即可用）
+const baseCss = fs.readFileSync(path.join(root, 'src/themes/default/theme.css'), 'utf8').replace(/\r\n/g, '\n').trim();
+const themesOutDir = path.join(root, 'dist', 'themes');
+fs.mkdirSync(themesOutDir, { recursive: true });
+fs.writeFileSync(path.join(themesOutDir, 'default.css'), baseCss + '\n', 'utf8');
+console.log(`Built dist/themes/default.css (${Buffer.byteLength(baseCss + '\n', 'utf8').toLocaleString()} B)`);
+
+const presetDir = path.join(root, 'src', 'themes', 'presets');
+for (const file of fs.readdirSync(presetDir).filter(f => f.endsWith('.css')).sort()) {
+  const presetCss = fs.readFileSync(path.join(presetDir, file), 'utf8').replace(/\r\n/g, '\n').trim();
+  const combined = baseCss + '\n\n' + presetCss + '\n';
+  fs.writeFileSync(path.join(themesOutDir, file), combined, 'utf8');
+  console.log(`Built dist/themes/${file} (${Buffer.byteLength(combined, 'utf8').toLocaleString()} B)`);
+}

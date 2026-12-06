@@ -6,7 +6,13 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { assertScriptGuardrails, buildShellRegexHtml, buildSillyTavernRegexJson } from '../src/build-shell.mjs';
+import {
+  BUILT_IN_THEMES,
+  assertScriptGuardrails,
+  buildShellRegexHtml,
+  buildSillyTavernRegexJson,
+  readThemeCss,
+} from '../src/build-shell.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -98,7 +104,7 @@ test('3. 纯 Headless 模式实测（无需小剧场、无需对话框、零DOM�
   });
   vm.runInContext(coreCode, ctx);
   assert.ok(ctx.STGalgameEngine, '未暴露 window.STGalgameEngine');
-  assert.equal(ctx.STGalgameEngine.version, '1.1.1');
+  assert.equal(ctx.STGalgameEngine.version, '1.1.2');
   const parsed = ctx.STGalgameEngine.parser.parseScript(
     '阳光洒在海滩上。\n[L2D: 艾琳 | 左 | 进场]\n{艾琳(开心|跳一下)} 今天海风真舒服！'
   );
@@ -136,7 +142,7 @@ test('4. 独立 Wand 模式实测（不加载 engine-core，暴露 resolvePrevie
   const ctx = createHeadlessSandbox(adapter, { autoMount: false, wandSettings: true });
   vm.runInContext(wandCode, ctx);
   assert.ok(ctx.STGalgameWand, '未暴露 window.STGalgameWand');
-  assert.equal(ctx.STGalgameWand.version, '1.1.1');
+  assert.equal(ctx.STGalgameWand.version, '1.1.2');
   assert.equal(typeof ctx.STGalgameWand.open, 'function');
   assert.equal(typeof ctx.STGalgameWand.mount, 'function');
   assert.equal(typeof ctx.STGalgameWand.getConfig, 'function');
@@ -156,7 +162,7 @@ test('5. buildShellRegexHtml & buildSillyTavernRegexJson 护栏实测', async ()
   });
   assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
   assert.ok(shell.endsWith('</html>\n```'));
-  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.1.1/dist/engine-core.js'));
+  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.1.2/dist/engine-core.js'));
   assert.ok(shell.includes('"dialogueStream":false'));
   assert.ok(shell.includes('"dialogueBox":false'));
   assert.ok(shell.length < 6000, '瘦壳体积应极小');
@@ -265,7 +271,7 @@ test('8. CLI init + build + --regex-json 端到端实测', () => {
     assert.ok(fs.existsSync(previewOut), '未生成预览工作台 HTML');
     const regexObj = JSON.parse(fs.readFileSync(regexOut, 'utf8'));
     assert.equal(regexObj.markdownOnly, true);
-    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.1.1/dist/engine-core.js'));
+    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.1.2/dist/engine-core.js'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -300,9 +306,67 @@ test('9. 开源通用 Agent Skill 合规性与零隐私/零单卡泄漏门禁', 
   };
   walk(skillRoot);
   walk(path.join(root, 'docs'));
+  walk(path.join(root, 'src', 'themes'));
+  walk(path.join(root, 'dist', 'themes'));
   for (const f of checkFiles) {
     const content = fs.readFileSync(f, 'utf8');
     const hit = content.match(leakPat);
     assert.equal(hit, null, `开源文件含私有/单卡泄露 [${path.relative(root, f)}]: ${hit?.[0]}`);
+  }
+});
+
+test('10. 6 套内置成品风格模板（dist/themes/*.css + CLI themes / init --theme / build --theme）端到端实测', () => {
+  assert.deepEqual(BUILT_IN_THEMES, ['default', 'cyberpunk', 'washi', 'retro-rpg', 'cinema', 'frosted-glass']);
+
+  const presetSignatures = {
+    default: 'ZONE A — AI RESTYLE & THEME TOKENS',
+    cyberpunk: 'clip-path',
+    washi: '#b83c24',
+    'retro-rpg': 'repeating-linear-gradient',
+    cinema: '35mm',
+    'frosted-glass': 'Theme Preset: frosted-glass',
+  };
+
+  for (const name of BUILT_IN_THEMES) {
+    const distFile = path.join(root, 'dist', 'themes', `${name}.css`);
+    assert.ok(fs.existsSync(distFile), `缺失编译产物 dist/themes/${name}.css`);
+    const css = fs.readFileSync(distFile, 'utf8');
+    assert.ok(css.includes('ZONE A — AI RESTYLE & THEME TOKENS'), `${name}.css 缺少主模板 ZONE A`);
+    assert.ok(css.includes('max-height: 500px'), `${name}.css 缺少矮横屏防切头安全契约`);
+    assert.ok(css.toLowerCase().includes(presetSignatures[name].toLowerCase()), `${name}.css 缺少主题特征样式: ${presetSignatures[name]}`);
+    assert.equal(readThemeCss(name).trim(), css.trim(), `readThemeCss('${name}') 与 dist/themes/${name}.css 不一致`);
+  }
+
+  const cli = path.join(root, 'bin', 'st-galgame-engine.mjs');
+  const themesOut = execFileSync(process.execPath, [cli, 'themes'], { encoding: 'utf8' });
+  for (const name of BUILT_IN_THEMES) {
+    assert.ok(themesOut.includes(name), `CLI themes 输出缺少主题名: ${name}`);
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-galgame-theme-'));
+  try {
+    execFileSync(process.execPath, [cli, 'init', tmpDir, '--preset', 'full', '--theme', 'cyberpunk'], { stdio: 'pipe' });
+    const initCss = fs.readFileSync(path.join(tmpDir, 'skin.css'), 'utf8');
+    assert.ok(initCss.includes('clip-path'), 'init --theme cyberpunk 未写入赛博主题 CSS');
+
+    const retroShellOut = path.join(tmpDir, 'dist', 'retro-shell.html');
+    execFileSync(
+      process.execPath,
+      [
+        cli, 'build',
+        '--adapter', path.join(tmpDir, 'adapter.js'),
+        '--theme', 'retro-rpg',
+        '--out', retroShellOut,
+        '--skip-cdn-check',
+      ],
+      { stdio: 'pipe' }
+    );
+    const retroShell = fs.readFileSync(retroShellOut, 'utf8').trim();
+    assert.ok(retroShell.startsWith('```html\n<!DOCTYPE html>'));
+    assert.ok(retroShell.endsWith('</html>\n```'));
+    assert.ok(retroShell.includes('repeating-linear-gradient'), 'build --theme retro-rpg 未注入复古主题 CSS');
+    assert.ok(retroShell.includes('max-height: 500px'), 'build --theme retro-rpg 丢失手机矮横屏安全契约');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
