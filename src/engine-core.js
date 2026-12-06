@@ -584,8 +584,9 @@
     // Keep user sizing, positioning, colors and asset host; refresh only managed media fields.
     const normalizeManagedMedia = (cfg) => {
       cfg.characters = cfg.characters || {};
+      const adapterMediaVer = ADAPTER.mediaBindingVersion || '';
       for (const [name, preset] of Object.entries(ADAPTER.presetCharacters || {})) {
-        if (!preset || !preset.mediaBindingVersion) continue;
+        if (!preset || !(preset.mediaBindingVersion || adapterMediaVer)) continue;
         const character = cfg.characters[name] || {};
         for (const field of ['avatar', 'sprite', 'dynamicVideo', 'emotionAvatars', 'emotionSprites', 'emotionVideos', 'outfits', 'defaultOutfitOnly', 'mediaBindingVersion']) {
           if (Object.prototype.hasOwnProperty.call(preset, field)) {
@@ -621,11 +622,19 @@
       if (!p || typeof p !== 'object') return;
       if (typeof p.assetBaseUrl === 'string' && p.assetBaseUrl.trim()) {
         const savedBase = p.assetBaseUrl.trim();
-        const isStaleMainOfSameRepo =
+        // 同一个 GitHub 仓库的旧 commit/tag/@main 缓存地址不得覆盖新版角色卡声明的 defaultAssetBaseUrl（防止旧卡缓存劫持导致新头像404/旧白底图回流）
+        const extractGhRepo = (u) => {
+          const m = String(u || '').match(/\/gh\/([^/@]+\/[^/@]+)@/i);
+          return m ? m[1].toLowerCase() : '';
+        };
+        const savedRepo = extractGhRepo(savedBase);
+        const defRepo = extractGhRepo(defaultBase);
+        const isStaleRefOfSameRepo = Boolean(
           /^https?:\/\//i.test(defaultBase) &&
-          /@main\/?$/i.test(savedBase) &&
-          savedBase.replace(/@main\/?$/i, '') === defaultBase.replace(/@[0-9a-f]+\/?$/i, '');
-        if (!isStaleMainOfSameRepo) {
+          savedRepo && defRepo && savedRepo === defRepo &&
+          savedBase.replace(/\/+$/, '') !== defaultBase.replace(/\/+$/, '')
+        );
+        if (!isStaleRefOfSameRepo) {
           merged.assetBaseUrl = savedBase;
         }
       }
@@ -5204,7 +5213,7 @@
   }
 
   const publicApi = {
-    version: '1.0.2',
+    version: '1.0.3',
     adapterId: ADAPTER.id || 'generic',
     modules: MODULES,
     parser: {

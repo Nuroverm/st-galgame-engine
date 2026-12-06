@@ -154,8 +154,40 @@ test('5. buildShellRegexHtml CDN 瘦壳编译器护栏实测', async () => {
   });
   assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
   assert.ok(shell.endsWith('</html>\n```'));
-  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.0.2/dist/engine-core.js'));
+  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.0.3/dist/engine-core.js'));
   assert.ok(shell.includes('"dialogueStream":false'));
   assert.ok(shell.includes('"dialogueBox":false'));
   assert.ok(shell.length < 6000, '瘦壳体积应极小');
+});
+
+test('6. 同仓库旧 commit 缓存防劫持 & mediaBindingVersion 强制刷新实测', () => {
+  const adapter = {
+    id: 'cache-upgrade-test',
+    storageKey: 'cache_upgrade_cfg_v1',
+    mediaBindingVersion: 'assets-newsha-v2',
+    defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@40a833d',
+    presetCharacters: {
+      角色甲: {
+        sprite: 'sprites/adult/char_a.png',
+        emotionSprites: { happy: 'sprites/adult/char_a.png' },
+        emotionAvatars: { happy: 'avatars_expressions/base/char_a/01_happy.webp' },
+      },
+    },
+  };
+  const ctx = createHeadlessSandbox(adapter, { autoMount: false });
+  // 模拟旧版酒馆 localStorage 污染：旧图床 SHA @00dbbd4 + 旧白底表情路径
+  ctx.localStorage.setItem('cache_upgrade_cfg_v1', JSON.stringify({
+    assetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@00dbbd4',
+    characters: {
+      角色甲: {
+        emotionSprites: { happy: 'expressions/base/char_a/01_happy.png' },
+        emotionAvatars: { happy: 'expressions/base/char_a/01_happy.png' },
+      },
+    },
+  }));
+  vm.runInContext(coreCode, ctx);
+  assert.equal(ctx.STGalgameEngine.assets.getAssetBase(), 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@40a833d');
+  const asset = ctx.STGalgameEngine.assets.getCharAsset('角色甲', '开心');
+  assert.equal(asset.sprite, 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@40a833d/sprites/adult/char_a.png');
+  assert.equal(asset.avatar, 'https://testingcf.jsdelivr.net/gh/demo-user/demo-assets@40a833d/avatars_expressions/base/char_a/01_happy.webp');
 });

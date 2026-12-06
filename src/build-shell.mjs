@@ -14,7 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 export const DEFAULT_ENGINE_REPO = 'Nuroverm/st-galgame-engine';
-export const DEFAULT_ENGINE_REF = 'v1.0.2';
+export const DEFAULT_ENGINE_REF = 'v1.0.3';
 export const DEFAULT_CDN_HOSTS = [
   'testingcf.jsdelivr.net',
   'fastly.jsdelivr.net',

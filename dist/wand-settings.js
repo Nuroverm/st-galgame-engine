@@ -172,6 +172,16 @@
         if (parsed && typeof parsed === 'object') merged = Object.assign(merged, parsed);
       }
     } catch (_) {}
+    // 防止同 GitHub 仓库旧 commit/tag/@main 缓存地址劫持新版默认图床
+    const defBase = typeof adapter.defaultAssetBaseUrl === 'string' ? adapter.defaultAssetBaseUrl.trim() : '';
+    const savedBase = typeof merged.assetBaseUrl === 'string' ? merged.assetBaseUrl.trim() : '';
+    if (defBase && savedBase) {
+      const mDef = defBase.match(/\/gh\/([^/@]+\/[^/@]+)@/i);
+      const mSav = savedBase.match(/\/gh\/([^/@]+\/[^/@]+)@/i);
+      if (mDef && mSav && mDef[1].toLowerCase() === mSav[1].toLowerCase() && savedBase.replace(/\/+$/, '') !== defBase.replace(/\/+$/, '')) {
+        merged.assetBaseUrl = defBase;
+      }
+    }
     return merged;
   }
 
@@ -860,7 +870,7 @@
 
   // 公开独立差分与设置插件 API（无需小剧场、无需舞台即可单独调用！）
   window.STGalgameWand = {
-    version: '1.0.2',
+    version: '1.0.3',
     mount: () => mountWandEntry(),
     open: (opts) => safeOpenSettingsModal(opts),
     close: () => {
