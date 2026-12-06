@@ -14,6 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install build devDependencies
+        run: npm ci --no-audit --no-fund
       - name: Sync dist and check guardrails
         run: npm run build
       - name: Verify dist matches src

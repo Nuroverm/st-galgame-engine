@@ -1,7 +1,7 @@
 # `st-galgame-engine`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Release](https://img.shields.io/badge/release-v1.2.0-2b5f8f.svg)](./CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.3.0-2b5f8f.svg)](./CHANGELOG.md)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9.svg)](https://nuroverm.github.io/st-galgame-engine/)
 [![Zero Runtime Deps](https://img.shields.io/badge/runtime%20deps-0-3a7d5c.svg)](#目录结构)
 [![Agent Skill Included](https://img.shields.io/badge/Agent%20Skill-skills%2Fst--galgame--engine-c97a2b.svg)](#一分钟安装通用-agent-skill给所有-ai-编程助手用)
@@ -52,17 +52,19 @@ npx skills add Nuroverm/st-galgame-engine
 
 ## 快速引入（固定不可变 Tag，4 线 jsDelivr 容灾）
 
-生产环境请始终锁定不可变 Tag（如 **`@v1.2.0`**），避免上游更新意外影响旧卡：
+生产环境请始终锁定不可变 Tag（如 **`@v1.3.0`**），避免上游更新意外影响旧卡：
 
-- **引擎主内核**（~231 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/engine-core.js`
+- **引擎主内核**（`esbuild` 压缩，~175 KB，gzip < 46 KB）：
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/engine-core.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
-- **独立差分鉴赏 & 换装设置插件**（~50 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/wand-settings.js`
+- **独立差分鉴赏 & 换装设置插件**（真 Shadow DOM 样式隔离，~50 KB）：
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/wand-settings.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
-- **官方原生 6 套开箱即用风格模板 & 实时预览台（v1.2.0 新增 5 套成品皮肤，直接复用 / 支持 AI 按 Token 秒二创）**：
-  - 默认骨架：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/default-shell.html`
-  - 实时 6 主题预览台：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/preview-workbench.html`
+- **JSON Schema（编辑器自动补全 & 纠错）**：
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/schemas/assets-manifest.schema.json`
+- **官方原生 6 套开箱即用风格模板 & 实时调色/验货工作台**：
+  - 默认骨架：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/default-shell.html`
+  - 实时 6 主题预览与调色验货台：`https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/preview-workbench.html`
   - 单文件直连主题 CSS（每套均完整打包 `ZONE B` 引擎排版与手机横竖屏防切头安全契约，直接替换 `<link>` 或 `--theme <name>` 即可切换）：
 
 | 主题名 (`--theme`) | 风格定位 | 视觉特点 | 直连 CDN 样式文件 |
@@ -94,7 +96,7 @@ node bin/st-galgame-engine.mjs init ./my-frontend --preset full --theme cyberpun
 node bin/st-galgame-engine.mjs build \
   --adapter ./my-frontend/adapter.js \
   --theme washi \
-  --ref v1.2.0 \
+  --ref v1.3.0 \
   --out ./my-frontend/dist/theater-cdn-shell.html \
   --regex-json ./my-frontend/dist/regex-theater.json \
   --preview-out ./my-frontend/dist/preview.html
@@ -104,10 +106,13 @@ node bin/st-galgame-engine.mjs build \
   --adapter ./my-frontend/adapter.js \
   --html ./my-frontend/skin.html \
   --css ./my-frontend/skin.css \
-  --ref v1.2.0 \
+  --ref v1.3.0 \
   --out ./my-frontend/dist/theater-cdn-shell.html \
   --streaming-out ./my-frontend/dist/theater-streaming.html \
   --regex-json ./my-frontend/dist/regex-theater.json
+
+# 3. 上线前一键体检（校验 JSON Schema 拼写、@main 缓存坑、adapter 护栏；加 --online 实测 HTTP 200 与 CORS 头）
+node bin/st-galgame-engine.mjs doctor ./my-frontend --online
 ```
 
 ---
@@ -117,12 +122,18 @@ node bin/st-galgame-engine.mjs build \
 ```text
 st-galgame-engine/
 ├─ bin/
-│  └─ st-galgame-engine.mjs        # 零依赖脚手架与编译 CLI（themes / init / build）
+│  └─ st-galgame-engine.mjs        # 零依赖脚手架、编译与体检 CLI（themes / init / build / doctor）
+├─ schemas/
+│  └─ assets-manifest.schema.json  # JSON Schema（IDE 自动补全与字段拼写实时纠错）
+├─ types/
+│  └─ index.d.ts                   # 完整 TypeScript 类型声明（STGalgameEngine / STGalgameWand / Adapter）
 ├─ src/
-│  ├─ engine-core.js               # 满血主引擎源码（零单卡硬编码 + 模块开关 + STGalgameEngine API）
-│  ├─ wand-settings.js             # 独立差分鉴赏与设置插件源码（STGalgameWand API）
+│  ├─ shared/                      # engine-core 与 wand-settings 共享模块（超时断路/最快镜像/ETag 清单合并）
+│  ├─ core/plugins.js              # 自定义演出指令（BGM/CG/VOICE/自定义TAG）与 beforeStep 插件钩子
+│  ├─ engine-core.js               # 满血主引擎源码（含 IntersectionObserver 懒预加载、切后台省电、BroadcastChannel）
+│  ├─ wand-settings.js             # 独立差分鉴赏与设置插件源码（真 Shadow DOM 隔离 + JSON 热更新面板）
 │  ├─ build-shell.mjs              # 通用 CDN/离线瘦壳编译器（内置 5 道出厂硬门禁 + 6 主题支持）
-│  ├─ sync-dist.mjs                # 同步 src/ -> dist/（编译 6 套独立成品主题 CSS + 语法护栏）
+│  ├─ sync-dist.mjs                # esbuild 压缩构建 + 6 套独立成品主题 CSS + 5 道护栏校验
 │  └─ themes/
 │     ├─ default/                  # 原生默认骨架、令牌化主样式、6 主题实时预览台源码
 │     └─ presets/                  # 5 套成品风格覆盖层（cyberpunk / washi / retro-rpg / cinema / frosted-glass）

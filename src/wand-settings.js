@@ -1,3 +1,10 @@
+import { isStaleSameGithubRepoUrl, rewriteUrlHostIfSticky } from './shared/cdn.js';
+import {
+  buildExportableManifest,
+  fetchRemoteManifest,
+  mergeManifestIntoState,
+} from './shared/manifest.js';
+
 (function () {
   'use strict';
 
@@ -70,13 +77,14 @@
     { key: 'closed', label: '闭眼 / 安心' }
   ];
 
+  const _HTML_AMP = String.fromCharCode(38);
   function escHtml(v) {
     return String(v == null ? '' : v)
-      .replace(/&/g, '&' + 'amp;')
-      .replace(/</g, '&' + 'lt;')
-      .replace(/>/g, '&' + 'gt;')
-      .replace(/"/g, '&' + 'quot;')
-      .replace(/'/g, '&' + '#39;');
+      .replace(/&/g, _HTML_AMP + 'amp;')
+      .replace(/</g, _HTML_AMP + 'lt;')
+      .replace(/>/g, _HTML_AMP + 'gt;')
+      .replace(/"/g, _HTML_AMP + 'quot;')
+      .replace(/'/g, _HTML_AMP + '#39;');
   }
 
   function getStorage(hw) {
@@ -172,21 +180,20 @@
         if (parsed && typeof parsed === 'object') merged = Object.assign(merged, parsed);
       }
     } catch (_) {}
-    // 防止同 GitHub 仓库旧 commit/tag/@main 缓存地址劫持新版默认图床
+    // 防止同 GitHub 仓库旧 commit/tag/@main 缓存地址劫持新版默认图床（已走远程热更新清单的版本除外）
     const defBase = typeof adapter.defaultAssetBaseUrl === 'string' ? adapter.defaultAssetBaseUrl.trim() : '';
     const savedBase = typeof merged.assetBaseUrl === 'string' ? merged.assetBaseUrl.trim() : '';
+    const hasHotManifest = Boolean(merged.manifestVersion && (merged.assetManifestUrl || adapter.assetManifestUrl));
     if (defBase && savedBase) {
-      const mDef = defBase.match(/\/gh\/([^/@]+\/[^/@]+)@/i);
-      const mSav = savedBase.match(/\/gh\/([^/@]+\/[^/@]+)@/i);
-      if (mDef && mSav && mDef[1].toLowerCase() === mSav[1].toLowerCase() && savedBase.replace(/\/+$/, '') !== defBase.replace(/\/+$/, '')) {
+      if (!hasHotManifest && isStaleSameGithubRepoUrl(savedBase, defBase)) {
         merged.assetBaseUrl = defBase;
       }
     } else if (defBase && !savedBase) {
       merged.assetBaseUrl = defBase;
     }
-    // 当适配器声明 mediaBindingVersion 且与旧缓存不一致时，同步刷新受管媒体字段（保留用户自定义缩放/位置/配色）
+    // 当适配器声明 mediaBindingVersion 且与旧缓存不一致时，同步刷新受管媒体字段（保留用户自定义缩放/位置/配色，且不回滚远程热更新清单）
     const adapterMediaVer = typeof adapter.mediaBindingVersion === 'string' ? adapter.mediaBindingVersion.trim() : '';
-    if (adapterMediaVer && merged.mediaBindingVersion !== adapterMediaVer) {
+    if (adapterMediaVer && !hasHotManifest && merged.mediaBindingVersion !== adapterMediaVer) {
       merged.mediaBindingVersion = adapterMediaVer;
       merged.characters = merged.characters || {};
       for (const [name, preset] of Object.entries(adapter.presetCharacters || {})) {
@@ -220,156 +227,74 @@
     } catch (_) {}
   }
 
-  function expandManifestUrls(urlOrList) {
-    const rawList = Array.isArray(urlOrList) ? urlOrList : (urlOrList ? [urlOrList] : []);
-    const out = [];
-    const seen = new Set();
-    const pushUrl = (u) => {
-      const s = String(u || '').trim();
-      if (!s || seen.has(s)) return;
-      seen.add(s);
-      out.push(s);
-    };
-    const jsdHosts = ['testingcf.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'cdn.jsdelivr.net'];
-    for (const item of rawList) {
-      const s = String(item || '').trim();
-      if (!s) continue;
-      pushUrl(s);
-      const m = s.match(/^https:\/\/(?:testingcf|fastly|gcore|cdn)\.jsdelivr\.net(\/gh\/.+)$/i);
-      if (m) {
-        for (const h of jsdHosts) pushUrl('https://' + h + m[1]);
-      }
-    }
-    return out;
-  }
-
   function applyManifestForAdapter(hw, adapter, manifest, opts) {
     const o = opts || {};
-    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
-      return { ok: false, reason: 'invalid-manifest' };
-    }
     const cfg = loadMediaConfig(hw, adapter);
-    const nextBase = String(manifest.assetBaseUrl || manifest.defaultAssetBaseUrl || '').trim().replace(/\/+$/, '');
-    const nextVer = String(manifest.mediaBindingVersion || manifest.version || '').trim();
-    const nextManifestUrl = typeof o.manifestUrl === 'string' ? o.manifestUrl.trim() : '';
-
-    if (nextBase) {
-      adapter.defaultAssetBaseUrl = nextBase;
-      cfg.assetBaseUrl = nextBase;
-    }
-    if (nextVer) {
-      adapter.mediaBindingVersion = nextVer;
-      cfg.mediaBindingVersion = nextVer;
-      cfg.manifestVersion = nextVer;
-    }
-    if (nextManifestUrl) {
-      cfg.assetManifestUrl = nextManifestUrl;
-    }
-    if (Array.isArray(manifest.backdrops)) adapter.backdrops = JSON.parse(JSON.stringify(manifest.backdrops));
-    if (Array.isArray(manifest.autoOutfitRules)) adapter.autoOutfitRules = JSON.parse(JSON.stringify(manifest.autoOutfitRules));
-    if (manifest.avatarColors && typeof manifest.avatarColors === 'object') {
-      adapter.avatarColors = Object.assign({}, adapter.avatarColors || {}, manifest.avatarColors);
-    }
-    if (manifest.circleTags && typeof manifest.circleTags === 'object') {
-      adapter.circleTags = Object.assign({}, adapter.circleTags || {}, manifest.circleTags);
-    }
-    if (Array.isArray(manifest.characterGroups)) adapter.characterGroups = JSON.parse(JSON.stringify(manifest.characterGroups));
-    if (Array.isArray(manifest.outfitItems)) adapter.outfitItems = JSON.parse(JSON.stringify(manifest.outfitItems));
-
-    const remoteChars = (manifest.characters && typeof manifest.characters === 'object')
-      ? manifest.characters
-      : ((manifest.presetCharacters && typeof manifest.presetCharacters === 'object') ? manifest.presetCharacters : null);
-    if (remoteChars) {
-      adapter.presetCharacters = adapter.presetCharacters || {};
-      cfg.characters = cfg.characters || {};
-      const mediaFields = ['avatar', 'sprite', 'dynamicVideo', 'live2dUrl', 'l2dModelUrl', 'emotionAvatars', 'emotionSprites', 'emotionVideos', 'outfits', 'defaultOutfitOnly', 'color', 'mediaBindingVersion'];
-      const defaultOnlyFields = ['heightCm', 'scale', 'spriteScale', 'videoScale', 'offsetX', 'offsetY'];
-      for (const [name, incoming] of Object.entries(remoteChars)) {
-        if (!incoming || typeof incoming !== 'object') continue;
-        const cloned = JSON.parse(JSON.stringify(incoming));
-        adapter.presetCharacters[name] = Object.assign({}, adapter.presetCharacters[name] || {}, cloned);
-        const ch = cfg.characters[name] || {};
-        for (const f of mediaFields) {
-          if (Object.prototype.hasOwnProperty.call(cloned, f)) {
-            ch[f] = JSON.parse(JSON.stringify(cloned[f]));
-          }
-        }
-        for (const f of defaultOnlyFields) {
-          if (ch[f] === undefined && Object.prototype.hasOwnProperty.call(cloned, f)) {
-            ch[f] = cloned[f];
-          }
-        }
-        if (nextVer) ch.mediaBindingVersion = nextVer;
-        cfg.characters[name] = ch;
-      }
-    }
+    const merged = mergeManifestIntoState(adapter, cfg, manifest, o);
+    if (!merged.ok) return merged;
     if (o.persist !== false) {
       saveMediaConfig(hw, adapter, cfg);
-      emitSync(hw, adapter);
+      emitSync(hw, adapter, {
+        type: 'manifestUpdated',
+        payload: {
+          version: merged.version,
+          etag: merged.etag,
+          manifestUrl: merged.manifestUrl,
+          manifest: merged.manifest,
+        },
+      });
     }
-    return {
-      ok: true,
-      version: nextVer,
-      assetBaseUrl: cfg.assetBaseUrl || '',
-      manifestUrl: nextManifestUrl || cfg.assetManifestUrl || '',
-      manifest
-    };
+    return merged;
   }
 
   async function syncManifestForAdapter(hw, adapter, urlOverride, opts) {
     const o = opts || {};
     const cfg = loadMediaConfig(hw, adapter);
+    const prevUrl = String(cfg.assetManifestUrl || (Array.isArray(adapter.assetManifestUrl) ? adapter.assetManifestUrl[0] : adapter.assetManifestUrl) || '').trim();
     const rawTarget = urlOverride !== undefined ? urlOverride : (cfg.assetManifestUrl || adapter.assetManifestUrl);
-    const urls = expandManifestUrls(rawTarget);
-    if (!urls.length) return { ok: false, reason: 'no-manifest-url' };
-    if (typeof fetch !== 'function') return { ok: false, reason: 'no-fetch' };
-    const primaryUrl = urls[0];
-    let lastReason = 'fetch-failed';
-    for (const cand of urls) {
-      try {
-        let reqUrl = cand;
-        if (o.noCache !== false && /^https?:\/\//i.test(cand)) {
-          reqUrl = cand + (cand.includes('?') ? '&' : '?') + '_st_m=' + Date.now();
-        }
-        const res = await fetch(reqUrl, { cache: 'no-store' });
-        if (!res || !res.ok) {
-          lastReason = 'http-' + (res ? res.status : 0);
-          continue;
-        }
-        const data = await res.json();
-        const applied = applyManifestForAdapter(hw, adapter, data, {
-          manifestUrl: primaryUrl,
-          persist: o.persist !== false
-        });
-        if (applied.ok) return Object.assign({ sourceUrl: cand }, applied);
-        lastReason = applied.reason || 'invalid-manifest';
-      } catch (err) {
-        lastReason = String((err && err.message) || err || 'network-error');
-      }
+    const nextPrimary = String(Array.isArray(rawTarget) ? rawTarget[0] : (rawTarget || '')).trim();
+    const sameUrl = Boolean(prevUrl && nextPrimary && prevUrl === nextPrimary);
+    const res = await fetchRemoteManifest({
+      rawTarget,
+      hw,
+      savedEtag: sameUrl ? (cfg.manifestEtag || '') : '',
+      force: Boolean(o.force),
+      noCache: o.noCache,
+      timeoutMs: o.timeoutMs,
+    });
+    if (!res.ok) return res;
+    if (res.notModified) {
+      return {
+        ok: true,
+        notModified: true,
+        sourceUrl: res.sourceUrl,
+        version: cfg.manifestVersion || cfg.mediaBindingVersion || '',
+        etag: res.etag || cfg.manifestEtag || '',
+        assetBaseUrl: cfg.assetBaseUrl || '',
+      };
     }
-    return { ok: false, reason: lastReason };
+    const applied = applyManifestForAdapter(hw, adapter, res.manifest, {
+      manifestUrl: res.primaryUrl,
+      etag: res.etag,
+      persist: o.persist !== false,
+    });
+    return applied.ok ? Object.assign({ sourceUrl: res.sourceUrl, notModified: false }, applied) : applied;
   }
 
   function buildExportManifest(hw, adapter) {
-    const cfg = loadMediaConfig(hw, adapter);
-    return {
-      schemaVersion: 1,
-      mediaBindingVersion: cfg.mediaBindingVersion || adapter.mediaBindingVersion || ('v-' + new Date().toISOString().slice(0, 10)),
-      assetBaseUrl: cfg.assetBaseUrl || adapter.defaultAssetBaseUrl || '',
-      defaultBackdropId: adapter.defaultBackdropId || '',
-      defaultBackdrop: adapter.defaultBackdrop || '',
-      backdrops: adapter.backdrops || [],
-      autoOutfitRules: adapter.autoOutfitRules || [],
-      avatarColors: adapter.avatarColors || {},
-      circleTags: adapter.circleTags || {},
-      characterGroups: adapter.characterGroups || [],
-      outfitItems: adapter.outfitItems || [],
-      characters: adapter.presetCharacters || {}
-    };
+    return buildExportableManifest(adapter, loadMediaConfig(hw, adapter));
   }
 
-  function emitSync(hw, adapter) {
+  function emitSync(hw, adapter, bcMsg) {
     const evName = adapter.syncEvent || 'st:galgame-config-updated';
+    try {
+      const BC = (hw && hw.BroadcastChannel) || (typeof BroadcastChannel === 'function' ? BroadcastChannel : null);
+      if (BC) {
+        const ch = new BC('st-galgame:' + (adapter.id || 'generic'));
+        ch.postMessage(bcMsg || { type: 'configSync' });
+        ch.close();
+      }
+    } catch (_) {}
     try {
       if (typeof hw.eventEmit === 'function') hw.eventEmit(evName);
       hw.dispatchEvent(new hw.CustomEvent(evName));
@@ -379,13 +304,15 @@
     } catch (_) {}
   }
 
-  function resolveUrl(rawUrl, base) {
+  function resolveUrl(rawUrl, base, hw) {
     const s = String(rawUrl || '').trim();
     if (!s) return '';
-    if (/^(https?:|data:|blob:|\/|\.)/i.test(s)) return s;
+    const scope = hw || getHostWin();
+    if (/^(data:|blob:|\/|\.)/i.test(s)) return s;
+    if (/^https?:/i.test(s)) return rewriteUrlHostIfSticky(s, scope);
     const cleanBase = String(base || '').trim().replace(/\/+$/, '');
     if (!cleanBase) return s;
-    return cleanBase + '/' + s.replace(/^\/+/, '');
+    return rewriteUrlHostIfSticky(cleanBase + '/' + s.replace(/^\/+/, ''), scope);
   }
 
   function hasDualFormInPresets(presets, charName) {
@@ -439,8 +366,9 @@
     return { raw: raw, url: resolveUrl(raw, base), charName: charName, formKey: formKey, outfitKey: outfitKey, exprKey: ek, mediaMode: mediaMode };
   }
 
-  const SC = '#' + MODAL_HOST_ID;
+  const SC = '.st-wand-shadow-root';
   const MODAL_CSS = [
+    ':host { all: initial; position: fixed; inset: 0; z-index: 2147483500; display: block; }',
     SC + ' { position: fixed; inset: 0; z-index: 2147483500; font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif; color: #2a2622; line-height: 1.5; }',
     SC + ' *, ' + SC + ' *::before, ' + SC + ' *::after { box-sizing: border-box; }',
     SC + ' button, ' + SC + ' input { font-family: inherit; }',
@@ -550,7 +478,10 @@
     host.id = MODAL_HOST_ID;
     host.style.cssText = 'position:fixed;inset:0;z-index:2147483500;';
     hd.body.appendChild(host);
-    const modalRoot = host;
+    // 优先使用真 Shadow DOM 物理隔离宿主酒馆自定义美化主题 CSS
+    const modalRoot = (typeof host.attachShadow === 'function')
+      ? host.attachShadow({ mode: 'open' })
+      : host;
 
     const adapter = getAdapter(hw);
     const mediaCfg = loadMediaConfig(hw, adapter);
@@ -780,6 +711,7 @@
       const content = ui.tab === 'diffs' ? renderDiffsTab() : (ui.tab === 'playback' ? renderPlaybackTab() : renderAssetsTab());
       modalRoot.innerHTML =
         '<style>' + MODAL_CSS + '</style>' +
+        '<div class="st-wand-shadow-root">' +
         '<div class="backdrop" data-action="backdrop">' +
           '<div class="dialog' + (window.__WS_NIGHT_PHASE__ ? ' night' : '') + '" role="dialog" aria-label="' + escHtml(adapter.wandTitle || '角色差分鉴赏与剧场设置') + '">' +
             '<div class="head">' +
@@ -796,6 +728,7 @@
               content +
             '</div>' +
           '</div>' +
+        '</div>' +
         '</div>';
 
       const mediaEl = modalRoot.querySelector('#diffMediaEl');
@@ -1100,7 +1033,7 @@
 
   // 公开独立差分与设置插件 API（无需小剧场、无需舞台即可单独调用！）
   window.STGalgameWand = {
-    version: '1.2.0',
+    version: '1.3.0',
     mount: () => mountWandEntry(),
     open: (opts) => safeOpenSettingsModal(opts),
     close: () => {

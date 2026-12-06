@@ -54,7 +54,7 @@ window.__THEATER_ADAPTER__ = {
   cacheName: 'mycard-assets-v1',           // CacheStorage 名称
   idbName: 'mycard-assets-idb-v1',         // IndexedDB 名称
 
-  // === 图床 / 远程 JSON 清单在线热更新（v1.2.0+ 推荐）===
+  // === 图床 / 远程 JSON 清单在线热更新（v1.3.0+ 推荐）===
   assetManifestUrl: 'https://你的账号.github.io/你的图床仓/assets-manifest.json', // 支持单链接或镜像数组，改云端 JSON 即可全玩家热更新，无需重导角色卡
   autoSyncManifest: true,                  // 默认 true：启动时后台静默同步，断网自动用下方本地配置兜底
   defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/你的账号/你的图床仓@tag',
@@ -170,7 +170,7 @@ window.__THEATER_ADAPTER__ = {
 加载 `dist/engine-core.js` 后自动暴露 `window.STGalgameEngine`。
 
 ### 3.1 基础信息
-- `STGalgameEngine.version` → `'1.2.0'`
+- `STGalgameEngine.version` → `'1.3.0'`
 - `STGalgameEngine.adapterId` → 当前 `ADAPTER.id`
 - `STGalgameEngine.modules` → 生效后的模块开关对象
 
@@ -215,7 +215,12 @@ window.__THEATER_ADAPTER__ = {
 - `stage.setDialogueBoxVisible(boolean)` → 运行时动态显示或隐藏内置底部对话框。
 - `stage.getState()` → 返回 `{ index, total, isOpen, castNames, currentItem, stageState }`。
 
-### 3.7 事件总线：`STGalgameEngine.on / off / emit`
+### 3.7 插件与自定义演出指令扩展：`STGalgameEngine.plugins`（v1.3.0+）
+- `plugins.registerCueHandler(tag, handler)` → 注册自定义演出指令处理器（内置识别 `[BGM: ...]`、`[CG: ...]`、`[VOICE: ...]`、`[SFX: ...]`、`[FX: ...]`，也支持注册任意自定义 `[TAG: 参数|key=value]`），返回取消注册函数。
+- `plugins.unregisterCueHandler(tag, handler)` / `plugins.listCueHandlers()` → 注销或查看已注册标签。
+- `plugins.useBeforeStep(middleware)` → 在每句台词渲染前执行的中间件钩子（可注入语音、好感弹窗或动态改写上下文）。
+
+### 3.8 事件总线：`STGalgameEngine.on / off / emit`
 `on(eventName, handler)` 返回一个取消订阅函数 `unsubscribe()`。
 
 | 事件名 | 触发时机 | `detail` 载荷 |
@@ -230,6 +235,8 @@ window.__THEATER_ADAPTER__ = {
 | `muteChange` | 切换静音 | `{ muted: boolean }` |
 | `prefsChange` | 修改演出偏好 | 完整 `prefs` 对象 |
 | `configSync` | 保存/同步外部资产配置 | 完整 `cfg` 对象 |
+| `manifestUpdated` | 远程 `assets-manifest.json` 热更新生效 | `{ version, etag, assetBaseUrl, manifestUrl, manifest }` |
+| `pluginCue` | 触发任意 `[BGM/CG/VOICE/自定义TAG]` 指令 | `{ cue: { tag, raw, args, params }, context }` |
 
 ---
 
@@ -237,7 +244,7 @@ window.__THEATER_ADAPTER__ = {
 
 `dist/wand-settings.js` **零依赖 `engine-core.js`**，可以单独加载，暴露 `window.STGalgameWand`：
 
-- `STGalgameWand.version` → `'1.2.0'`
+- `STGalgameWand.version` → `'1.3.0'`
 - `STGalgameWand.open(opts)` → 打开差分鉴赏 & 换装设置弹窗（基于 `#st-theater-wand-settings-host` 作用域样式隔离，不会污染你页面 CSS）。
 - `STGalgameWand.close()` → 关闭弹窗。
 - `STGalgameWand.mount()` → 手动挂载魔杖菜单入口与快捷按钮（当 `modules.autoMount === false` 时可按需手动调用）。
@@ -285,7 +292,7 @@ import { buildShellRegexHtml, buildShellHtmlDoc } from '../st-galgame-engine/src
 const regex5Html = await buildShellRegexHtml({
   mode: 'cdn',                                   // 默认 'cdn' 瘦壳；传 'inline' 生成离线单文件兜底版
   engineRepo: 'Nuroverm/st-galgame-engine',
-  engineRef: 'v1.2.0',                           // 锁定不可变 Tag
+  engineRef: 'v1.3.0',                           // 锁定不可变 Tag
   theme: 'cyberpunk',                            // 可选：省略 htmlPath/cssPath 时直接选用 6 套内置成品主题（default | cyberpunk | washi | retro-rpg | cinema | frosted-glass）
   adapterPath: './frontend/my-adapter.js',
   // cssPath: './frontend/my-skin.css',          // 如需自定义皮肤再传，覆盖 theme

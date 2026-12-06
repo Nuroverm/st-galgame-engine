@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>st-galgame-engine · 6 套原生主题实时多端预览台</title>
+<title>st-galgame-engine · 6 套原生主题实时多端预览与调色验货台</title>
 <style>
   * { box-sizing: border-box; }
   html, body {
@@ -45,9 +45,18 @@
   }
   .wb-btn:hover { background: #263659; }
   .wb-btn.active { background: #3b82f6; border-color: #60a5fa; color: #fff; }
+  .wb-btn.studio-toggle { border-color: #6366f1; background: rgba(99, 102, 241, .2); color: #e0e7ff; }
+  .wb-btn.studio-toggle.active { background: #6366f1; color: #fff; }
 
+  .wb-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+  }
   .wb-canvas {
     flex: 1;
+    min-width: 0;
     overflow: auto;
     display: flex;
     align-items: center;
@@ -72,6 +81,89 @@
   .wb-frame-shell.vp-portrait { width: 390px; height: 844px; max-height: 100%; border-radius: 28px; border: 6px solid #253047; }
   .wb-frame-shell.vp-landscape { width: 667px; height: 375px; border-radius: 22px; border: 6px solid #253047; }
   iframe#wbFrame { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
+
+  /* Collapsible Theme & Manifest Studio Drawer */
+  .wb-studio {
+    width: 332px;
+    flex-shrink: 0;
+    background: #11192a;
+    border-left: 1px solid #263452;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .wb-studio.hidden { display: none; }
+  .st-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #22304d;
+    background: #151f33;
+  }
+  .st-tab {
+    flex: 1;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid #2c3e63;
+    background: #1a2640;
+    color: #b7c8e8;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .st-tab.active { background: #3b82f6; border-color: #60a5fa; color: #fff; }
+  .st-pane {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .st-pane.hidden { display: none; }
+  .st-field { display: flex; flex-direction: column; gap: 5px; }
+  .st-field-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: #c8d6f0;
+  }
+  .st-field-row code { font-size: 11px; color: #7fb2ff; }
+  .st-color {
+    width: 44px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid #354970;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .st-range { width: 100%; accent-color: #3b82f6; }
+  .st-input, .st-textarea {
+    width: 100%;
+    padding: 7px 9px;
+    border-radius: 8px;
+    border: 1px solid #2f4269;
+    background: #0b111f;
+    color: #e6f0ff;
+    font-size: 12px;
+    font-family: Consolas, Menlo, monospace;
+  }
+  .st-textarea { min-height: 150px; resize: vertical; line-height: 1.45; }
+  .st-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .st-status {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(59, 130, 246, .12);
+    border: 1px solid rgba(96, 165, 250, .3);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #cfe2ff;
+  }
+  .st-status.ok { background: rgba(16, 185, 129, .14); border-color: rgba(52, 211, 153, .36); color: #a7f3d0; }
+  .st-status.err { background: rgba(239, 68, 68, .15); border-color: rgba(248, 113, 113, .4); color: #fecaca; }
 </style>
 </head>
 <body>
@@ -95,19 +187,83 @@
     <button type="button" class="wb-btn" data-theme="frosted-glass">磨砂玻璃</button>
     <button type="button" class="wb-btn" id="btnNight">昼 / 夜</button>
     <button type="button" class="wb-btn" id="btnReload">刷新皮肤</button>
+    <button type="button" class="wb-btn studio-toggle" id="btnStudio">✨ 调色 / 验货</button>
   </div>
 </header>
 
-<main class="wb-canvas">
-  <div class="wb-frame-shell" id="wbShell">
-    <iframe id="wbFrame" title="Frontend Skin Preview"></iframe>
-  </div>
-</main>
+<div class="wb-body">
+  <main class="wb-canvas">
+    <div class="wb-frame-shell" id="wbShell">
+      <iframe id="wbFrame" title="Frontend Skin Preview"></iframe>
+    </div>
+  </main>
+
+  <aside class="wb-studio hidden" id="wbStudio">
+    <div class="st-tabs">
+      <button type="button" class="st-tab active" data-st-tab="tokens">主题调色盘</button>
+      <button type="button" class="st-tab" data-st-tab="manifest">图床清单验货</button>
+    </div>
+
+    <div class="st-pane" id="paneTokens">
+      <div class="st-field">
+        <div class="st-field-row"><span>主题强调色 <code>--st-accent</code></span><input type="color" class="st-color" id="tokAccent" value="#2b6cb0" /></div>
+      </div>
+      <div class="st-field">
+        <div class="st-field-row"><span>对话框文字 <code>--st-ink</code></span><input type="color" class="st-color" id="tokInk" value="#1e242c" /></div>
+      </div>
+      <div class="st-field">
+        <div class="st-field-row"><span>对话框底色 <code>--st-paper</code></span><input type="color" class="st-color" id="tokPaper" value="#ffffff" /></div>
+      </div>
+      <div class="st-field">
+        <div class="st-field-row"><span>页面底色 <code>--st-shell-bg</code></span><input type="color" class="st-color" id="tokShell" value="#f3f5f8" /></div>
+      </div>
+      <div class="st-field">
+        <div class="st-field-row"><span>对话框不透明度</span><code id="valOpacity">92%</code></div>
+        <input type="range" class="st-range" id="tokOpacity" min="40" max="100" value="92" />
+      </div>
+      <div class="st-field">
+        <div class="st-field-row"><span>卡片圆角 <code>--st-radius-card</code></span><code id="valRadius">14px</code></div>
+        <input type="range" class="st-range" id="tokRadius" min="0" max="28" value="14" />
+      </div>
+      <div class="st-field">
+        <div class="st-field-row"><span>磨砂模糊 <code>--st-blur</code></span><code id="valBlur">14px</code></div>
+        <input type="range" class="st-range" id="tokBlur" min="0" max="28" value="14" />
+      </div>
+      <div class="st-field">
+        <div class="st-field-row"><span>背景暖色滤镜 <code>sepia</code></span><code id="valSepia">0%</code></div>
+        <input type="range" class="st-range" id="tokSepia" min="0" max="60" value="0" />
+      </div>
+      <div class="st-actions">
+        <button type="button" class="wb-btn active" id="btnExportCss">导出专属 CSS</button>
+        <button type="button" class="wb-btn" id="btnResetTokens">复位调色</button>
+      </div>
+      <div class="st-status" id="tokStatus">任意拖动色块或滑块即可实时调色，导出后的 CSS 可直接追加到任意内置主题末尾。</div>
+    </div>
+
+    <div class="st-pane hidden" id="paneManifest">
+      <div class="st-field">
+        <div class="st-field-row"><span>远程 <code>assets-manifest.json</code> 链接</span></div>
+        <input type="text" class="st-input" id="inpTestManifestUrl" placeholder="https://yourname.github.io/assets/assets-manifest.json" />
+        <div class="st-actions">
+          <button type="button" class="wb-btn active" id="btnTestManifestUrl">在线拉取并验货</button>
+        </div>
+      </div>
+      <div class="st-field">
+        <div class="st-field-row"><span>或直接粘贴 JSON 文本试跑（支持离线）</span></div>
+        <textarea class="st-textarea" id="txtTestManifestJson" placeholder='{"mediaBindingVersion":"test-1","assetBaseUrl":"https://...","characters":{...}}'></textarea>
+        <div class="st-actions">
+          <button type="button" class="wb-btn active" id="btnTestManifestJson">注入 JSON 试跑</button>
+        </div>
+      </div>
+      <div class="st-status" id="manifestStatus">输入自己的远程 JSON 清单地址或直接粘贴 JSON，点「播放本场剧场」即可在桌面 / 手机竖屏 / 矮横屏实机验货。</div>
+    </div>
+  </aside>
+</div>
 
 <script>
 window.__ST_GALGAME_PREVIEW_HOST__ = true;
 (function () {
-  const CDN_THEME_BASE = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/themes/';
+  const CDN_THEME_BASE = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/themes/';
   const DEFAULT_LOCAL_STAGE = './preview-stage.html';
   const params = new URLSearchParams(location.search);
   const isRepoDistWorkbench = DEFAULT_LOCAL_STAGE === './preview-stage.html' && /\/dist\/preview-workbench\.html$/i.test(location.pathname);
@@ -116,13 +272,48 @@ window.__ST_GALGAME_PREVIEW_HOST__ = true;
   const shell = document.getElementById('wbShell');
   let activeTheme = params.get('theme') || 'default';
   let nightMode = false;
+  let customTokens = {};
 
   function resolveThemeCssUrl(name) {
-    // 若预览台位于 dist/ 下，优先直接读本地 ./themes/<name>.css，失败自动降级到 CDN
     try {
       return new URL('./themes/' + name + '.css', location.href).href;
     } catch (_) {
       return CDN_THEME_BASE + name + '.css';
+    }
+  }
+
+  function hexToRgba(hex, alphaPct) {
+    const clean = String(hex || '#ffffff').replace('#', '');
+    const pr = parseInt(clean.slice(0, 2), 16);
+    const pg = parseInt(clean.slice(2, 4), 16);
+    const pb = parseInt(clean.slice(4, 6), 16);
+    const r = Number.isNaN(pr) ? 255 : pr;
+    const g = Number.isNaN(pg) ? 255 : pg;
+    const b = Number.isNaN(pb) ? 255 : pb;
+    const aNum = Number(alphaPct);
+    const alpha = Number.isFinite(aNum) ? Math.max(0, Math.min(100, aNum)) : 92;
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + (alpha / 100).toFixed(2) + ')';
+  }
+
+  function applyTokensToFrame() {
+    let appliedDirect = false;
+    try {
+      const doc = frame.contentDocument;
+      if (doc && doc.documentElement) {
+        const rs = doc.documentElement.style;
+        for (const [k, v] of Object.entries(customTokens)) {
+          if (v === '' || v == null) rs.removeProperty(k);
+          else rs.setProperty(k, String(v));
+        }
+        appliedDirect = true;
+      }
+    } catch (_) {}
+    if (!appliedDirect) {
+      try {
+        if (frame.contentWindow) {
+          frame.contentWindow.postMessage({ type: 'st-galgame-wb-tokens', tokens: customTokens }, '*');
+        }
+      } catch (_) {}
     }
   }
 
@@ -157,7 +348,6 @@ window.__ST_GALGAME_PREVIEW_HOST__ = true;
       }
     } catch (_) {}
 
-    // 兼容双击直接以 file:// 打开时的跨源隔离：通过 postMessage 通知 iframe 内引擎无缝换肤
     if (!appliedDirect) {
       try {
         if (frame.contentWindow) {
@@ -171,18 +361,30 @@ window.__ST_GALGAME_PREVIEW_HOST__ = true;
         }
       } catch (_) {}
     }
+    if (Object.keys(customTokens).length > 0) applyTokensToFrame();
   }
 
   window.addEventListener('message', function (ev) {
-    if (ev && ev.data && ev.data.type === 'st-galgame-wb-ready') {
+    const data = ev && ev.data;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'st-galgame-wb-ready') {
       applyThemeToFrame();
+    } else if (data.type === 'st-galgame-wb-manifest-result') {
+      const st = document.getElementById('manifestStatus');
+      if (!st) return;
+      if (data.ok) {
+        st.className = 'st-status ok';
+        st.textContent = '注入成功！版本: ' + (data.version || 'custom') + ' ｜ 角色 ' + data.charCount + ' 位 ｜ 背景 ' + data.backdropCount + ' 张。现在可切换横竖屏并点击「播放本场剧场」验货！';
+      } else {
+        st.className = 'st-status err';
+        st.textContent = '注入失败：' + (data.reason || '请检查链接是否可访问或已开启 CORS（Access-Control-Allow-Origin: *）');
+      }
     }
   });
 
   frame.addEventListener('load', applyThemeToFrame);
   frame.src = targetUrl;
 
-  // 若 URL 传了 ?theme=xxx，同步激活对应按钮
   if (activeTheme !== 'default') {
     const matchBtn = document.querySelector('[data-theme="' + activeTheme + '"]');
     if (matchBtn) {
@@ -216,6 +418,125 @@ window.__ST_GALGAME_PREVIEW_HOST__ = true;
 
   document.getElementById('btnReload').addEventListener('click', () => {
     frame.src = targetUrl + (targetUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
+  });
+
+  // Studio Drawer Toggle & Tabs
+  const studioEl = document.getElementById('wbStudio');
+  document.getElementById('btnStudio').addEventListener('click', (e) => {
+    const willOpen = studioEl.classList.contains('hidden');
+    studioEl.classList.toggle('hidden', !willOpen);
+    e.currentTarget.classList.toggle('active', willOpen);
+  });
+
+  document.querySelectorAll('[data-st-tab]').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      document.querySelectorAll('[data-st-tab]').forEach(b => b.classList.remove('active'));
+      tabBtn.classList.add('active');
+      const isTokens = tabBtn.dataset.stTab === 'tokens';
+      document.getElementById('paneTokens').classList.toggle('hidden', !isTokens);
+      document.getElementById('paneManifest').classList.toggle('hidden', isTokens);
+    });
+  });
+
+  // Studio Tab 1: Live Token Customizer
+  function updateTokenFromControls() {
+    const accent = document.getElementById('tokAccent').value;
+    const ink = document.getElementById('tokInk').value;
+    const paperHex = document.getElementById('tokPaper').value;
+    const opacity = document.getElementById('tokOpacity').value;
+    const shellBg = document.getElementById('tokShell').value;
+    const radius = document.getElementById('tokRadius').value + 'px';
+    const blur = document.getElementById('tokBlur').value + 'px';
+    const sepia = document.getElementById('tokSepia').value;
+
+    document.getElementById('valOpacity').textContent = opacity + '%';
+    document.getElementById('valRadius').textContent = radius;
+    document.getElementById('valBlur').textContent = blur;
+    document.getElementById('valSepia').textContent = sepia + '%';
+
+    customTokens = {
+      '--st-accent': accent,
+      '--st-ink': ink,
+      '--st-paper': hexToRgba(paperHex, opacity),
+      '--st-shell-bg': shellBg,
+      '--st-radius-card': radius,
+      '--st-blur': blur,
+      '--st-bg-filter': Number(sepia) > 0 ? ('sepia(' + (Number(sepia) / 100).toFixed(2) + ')') : 'none',
+    };
+    applyTokensToFrame();
+  }
+
+  for (const id of ['tokAccent', 'tokInk', 'tokPaper', 'tokOpacity', 'tokShell', 'tokRadius', 'tokBlur', 'tokSepia']) {
+    document.getElementById(id).addEventListener('input', updateTokenFromControls);
+  }
+
+  document.getElementById('btnResetTokens').addEventListener('click', () => {
+    const cleared = {};
+    for (const k of Object.keys(customTokens)) cleared[k] = '';
+    customTokens = cleared;
+    applyTokensToFrame();
+    customTokens = {};
+    document.getElementById('tokStatus').textContent = '已复位所有自定义变量，恢复当前选中内置主题原貌。';
+  });
+
+  document.getElementById('btnExportCss').addEventListener('click', () => {
+    if (!Object.keys(customTokens).length) updateTokenFromControls();
+    const lines = [
+      '/* Generated by st-galgame-engine Theme Studio (base: ' + activeTheme + ') */',
+      ':root {',
+      ...Object.entries(customTokens).map(([k, v]) => '  ' + k + ': ' + v + ';'),
+      '}',
+      ''
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/css;charset=utf-8' });
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = u;
+    a.download = 'custom-' + activeTheme + '-tokens.css';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 1500);
+    document.getElementById('tokStatus').textContent = '已下载 custom-' + activeTheme + '-tokens.css！直接追加到皮肤 CSS 末尾即可生效。';
+  });
+
+  // Studio Tab 2: Live Manifest Tester
+  function dispatchManifestTest(payload) {
+    const st = document.getElementById('manifestStatus');
+    st.className = 'st-status';
+    st.textContent = '正在向预览舞台注入清单…';
+    try {
+      if (frame.contentWindow) {
+        frame.contentWindow.postMessage(Object.assign({ type: 'st-galgame-wb-manifest' }, payload), '*');
+      }
+    } catch (err) {
+      st.className = 'st-status err';
+      st.textContent = '发送失败：' + String(err && err.message || err);
+    }
+  }
+
+  document.getElementById('btnTestManifestUrl').addEventListener('click', () => {
+    const url = document.getElementById('inpTestManifestUrl').value.trim();
+    if (!/^https?:\/\//i.test(url)) {
+      const st = document.getElementById('manifestStatus');
+      st.className = 'st-status err';
+      st.textContent = '请填写以 http:// 或 https:// 开头的 assets-manifest.json 完整链接。';
+      return;
+    }
+    dispatchManifestTest({ url });
+  });
+
+  document.getElementById('btnTestManifestJson').addEventListener('click', () => {
+    const raw = document.getElementById('txtTestManifestJson').value.trim();
+    try {
+      const obj = JSON.parse(raw);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('根节点必须是 JSON 对象');
+      dispatchManifestTest({ manifest: obj });
+    } catch (err) {
+      const st = document.getElementById('manifestStatus');
+      st.className = 'st-status err';
+      st.textContent = 'JSON 解析失败：' + String(err && err.message || err);
+    }
   });
 })();
 </script>

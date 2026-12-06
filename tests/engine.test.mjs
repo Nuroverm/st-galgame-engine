@@ -104,7 +104,7 @@ test('3. 纯 Headless 模式实测（无需小剧场、无需对话框、零DOM�
   });
   vm.runInContext(coreCode, ctx);
   assert.ok(ctx.STGalgameEngine, '未暴露 window.STGalgameEngine');
-  assert.equal(ctx.STGalgameEngine.version, '1.2.0');
+  assert.equal(ctx.STGalgameEngine.version, '1.3.0');
   const parsed = ctx.STGalgameEngine.parser.parseScript(
     '阳光洒在海滩上。\n[L2D: 艾琳 | 左 | 进场]\n{艾琳(开心|跳一下)} 今天海风真舒服！'
   );
@@ -142,7 +142,7 @@ test('4. 独立 Wand 模式实测（不加载 engine-core，暴露 resolvePrevie
   const ctx = createHeadlessSandbox(adapter, { autoMount: false, wandSettings: true });
   vm.runInContext(wandCode, ctx);
   assert.ok(ctx.STGalgameWand, '未暴露 window.STGalgameWand');
-  assert.equal(ctx.STGalgameWand.version, '1.2.0');
+  assert.equal(ctx.STGalgameWand.version, '1.3.0');
   assert.equal(typeof ctx.STGalgameWand.open, 'function');
   assert.equal(typeof ctx.STGalgameWand.mount, 'function');
   assert.equal(typeof ctx.STGalgameWand.getConfig, 'function');
@@ -162,7 +162,7 @@ test('5. buildShellRegexHtml & buildSillyTavernRegexJson 护栏实测', async ()
   });
   assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
   assert.ok(shell.endsWith('</html>\n```'));
-  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.2.0/dist/engine-core.js'));
+  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.3.0/dist/engine-core.js'));
   assert.ok(shell.includes('"dialogueStream":false'));
   assert.ok(shell.includes('"dialogueBox":false'));
   assert.ok(shell.length < 6000, '瘦壳体积应极小');
@@ -272,7 +272,7 @@ test('8. CLI init + build + --regex-json 端到端实测', () => {
     assert.ok(fs.existsSync(previewOut), '未生成预览工作台 HTML');
     const regexObj = JSON.parse(fs.readFileSync(regexOut, 'utf8'));
     assert.equal(regexObj.markdownOnly, true);
-    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.2.0/dist/engine-core.js'));
+    assert.ok(regexObj.replaceString.includes('Nuroverm/st-galgame-engine@v1.3.0/dist/engine-core.js'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -307,8 +307,12 @@ test('9. 开源通用 Agent Skill 合规性与零隐私/零单卡泄漏门禁', 
   };
   walk(skillRoot);
   walk(path.join(root, 'docs'));
+  walk(path.join(root, 'src', 'shared'));
+  walk(path.join(root, 'src', 'core'));
   walk(path.join(root, 'src', 'themes'));
   walk(path.join(root, 'dist', 'themes'));
+  walk(path.join(root, 'schemas'));
+  walk(path.join(root, 'types'));
   for (const f of checkFiles) {
     const content = fs.readFileSync(f, 'utf8');
     const hit = content.match(leakPat);
@@ -456,4 +460,284 @@ test('11. 远程可编辑 assets-manifest.json 在线热更新实测（engine-co
   assert.equal(wSync.ok, true);
   const prev = wCtx.STGalgameWand.resolvePreview({ charName: '艾琳', outfitKey: '祭典服', exprKey: 'happy', mediaMode: 'sprite' });
   assert.equal(prev.url, 'https://assets.example.test/v2/expr/erin_fest_happy.png');
+});
+
+test('12. 超时断路 (AbortController) + 最快镜像记忆 (Sticky Mirror) + ETag 304 增量热更新实测', async () => {
+  const adapter = {
+    id: 'net-resilience-test',
+    storageKey: 'net_res_cfg_v1',
+    assetManifestUrl: 'https://testingcf.jsdelivr.net/gh/demo-org/demo-assets@abc1234/assets-manifest.json',
+    defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-org/demo-assets@abc1234',
+    presetCharacters: { 艾琳: { sprite: 'sprites/erin.png' } }
+  };
+  const ctx = createHeadlessSandbox(adapter, { autoMount: false });
+  ctx.AbortController = AbortController;
+  const seenUrls = [];
+  const seenHeaders = [];
+  ctx.fetch = async (url, opts) => {
+    seenUrls.push(String(url));
+    seenHeaders.push((opts && opts.headers) || {});
+    // 第1条镜像 testingcf 故意超时挂起，验证 AbortController 快速断路并切 fastly
+    if (String(url).includes('testingcf.jsdelivr.net')) {
+      return new Promise((_, reject) => {
+        if (opts && opts.signal) {
+          opts.signal.addEventListener('abort', () => reject(new Error('aborted')));
+        }
+      });
+    }
+    if (opts && opts.headers && opts.headers['If-None-Match'] === '"etag-v1"') {
+      return { ok: false, status: 304, headers: { get: () => '"etag-v1"' } };
+    }
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: (k) => (k.toLowerCase() === 'etag' ? '"etag-v1"' : '') },
+      json: async () => ({
+        mediaBindingVersion: 'v-etag-1',
+        assetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-org/demo-assets@def5678',
+        characters: { 艾琳: { sprite: 'sprites/erin_new.png' } }
+      })
+    };
+  };
+  vm.runInContext(coreCode, ctx);
+
+  // 首次同步：testingcf 60ms 超时断路 -> fastly 命中并记录最快镜像 + 记住 ETag
+  const r1 = await ctx.STGalgameEngine.assets.syncManifest(undefined, { timeoutMs: 60 });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.notModified, false);
+  assert.ok(r1.sourceUrl.includes('fastly.jsdelivr.net'), '应自动切到 fastly 镜像');
+  assert.equal(ctx.__ST_GALGAME_FAST_MIRROR__, 'fastly.jsdelivr.net', '应记住本会话最快镜像');
+  assert.ok(ctx.STGalgameEngine.assets.resolveUrl('sprites/a.png').startsWith('https://fastly.jsdelivr.net/'), 'resolveUrl 应优先使用最快镜像');
+  assert.ok(ctx.STGalgameEngine.assets.getCharAsset('艾琳', '平静').sprite.startsWith('https://fastly.jsdelivr.net/'), '内部 getCharAsset 应命中 Sticky Mirror');
+
+  // 模拟页面刷新：重新加载 engine-core，验证 localStorage 持久化保留了 manifestEtag / assetManifestUrl 且不被静态旧预设回滚
+  const persistedRaw = ctx.localStorage.getItem('net_res_cfg_v1');
+  const persistedObj = JSON.parse(persistedRaw);
+  assert.equal(persistedObj.manifestEtag, '"etag-v1"', 'saveSharedConfig 必须持久化 manifestEtag');
+  assert.equal(persistedObj.manifestVersion, 'v-etag-1', 'saveSharedConfig 必须持久化 manifestVersion');
+  const ctxReload = createHeadlessSandbox({
+    id: 'net-resilience-test',
+    storageKey: 'net_res_cfg_v1',
+    mediaBindingVersion: 'old-static-v0',
+    assetManifestUrl: 'https://testingcf.jsdelivr.net/gh/demo-org/demo-assets@abc1234/assets-manifest.json',
+    defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-org/demo-assets@abc1234',
+    backdrops: [{ id: 'b1', file: 'bg/b1.jpg', keywords: ['街道'] }],
+    presetCharacters: { 艾琳: { sprite: 'sprites/erin_old.png' } }
+  }, { autoMount: false });
+  ctxReload.localStorage.setItem('net_res_cfg_v1', persistedRaw);
+  ctxReload.__ST_GALGAME_FAST_MIRROR__ = 'fastly.jsdelivr.net';
+  ctxReload.AbortController = AbortController;
+  ctxReload.fetch = ctx.fetch;
+  vm.runInContext(coreCode, ctxReload);
+  assert.equal(ctxReload.STGalgameEngine.assets.getAssetBase(), 'https://testingcf.jsdelivr.net/gh/demo-org/demo-assets@def5678', '刷新后不得被静态旧卡 base 回滚');
+  assert.ok(ctxReload.STGalgameEngine.assets.getCharAsset('艾琳', '平静').sprite.includes('erin_new.png'), '刷新后不得被静态旧预设回滚角色贴图');
+  ctxReload.STGalgameEngine.stage.loadScript('走在街道上。', { renderStream: false, preload: false });
+  assert.ok(ctxReload.STGalgameEngine.assets.resolveBackdrop(0).url.startsWith('https://fastly.jsdelivr.net/'), 'resolveBackdrop 应命中 Sticky Mirror');
+
+  // 刷新后二次同步：直接优先命中 fastly 并带持久化的 If-None-Match -> 304 Not Modified 零重绘跳过
+  seenUrls.length = 0;
+  const r2 = await ctxReload.STGalgameEngine.assets.syncManifest(undefined, { timeoutMs: 60 });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.notModified, true);
+  assert.ok(seenUrls[0].includes('fastly.jsdelivr.net'), '二次同步应直接跳过慢节点命中 fastly');
+  assert.equal(seenHeaders[seenHeaders.length - 1]['If-None-Match'], '"etag-v1"');
+
+  // 换新 URL 时不得携带旧 URL 的 ETag
+  seenHeaders.length = 0;
+  await ctxReload.STGalgameEngine.assets.syncManifest('https://fastly.jsdelivr.net/gh/demo-org/other-assets@zzz/assets-manifest.json', { timeoutMs: 60 });
+  assert.equal(seenHeaders[seenHeaders.length - 1]['If-None-Match'], undefined, '新清单 URL 不得复用旧 URL 的 ETag');
+
+  // wand-settings resolvePreview 同样命中 Sticky Fastest Mirror
+  const wCtx = createHeadlessSandbox({
+    id: 'wand-sticky-test',
+    defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/demo-org/demo-assets@abc1234',
+    presetCharacters: { 露娜: { sprite: 'sprites/luna.png' } }
+  }, { autoMount: false, wandSettings: true });
+  wCtx.__ST_GALGAME_FAST_MIRROR__ = 'gcore.jsdelivr.net';
+  vm.runInContext(wandCode, wCtx);
+  assert.ok(wCtx.STGalgameWand.resolvePreview({ charName: '露娜', mediaMode: 'sprite' }).url.startsWith('https://gcore.jsdelivr.net/'), 'wand-settings resolvePreview 应命中 Sticky Mirror');
+});
+
+test('13. 插件与自定义演出指令钩子（BGM / CG / VOICE / 自定义 TAG + beforeStep）实测', () => {
+  const adapter = { id: 'plugin-test', presetCharacters: { 艾琳: { sprite: 'erin.png' } } };
+  const ctx = createHeadlessSandbox(adapter, { autoMount: false });
+  vm.runInContext(coreCode, ctx);
+
+  const received = [];
+  const beforeSteps = [];
+  const offBgm = ctx.STGalgameEngine.plugins.registerCueHandler('BGM', (cue) => received.push(cue));
+  ctx.STGalgameEngine.plugins.registerCueHandler('SHAKE', (cue) => received.push(cue));
+  ctx.STGalgameEngine.plugins.useBeforeStep((stepCtx) => beforeSteps.push(stepCtx.index));
+  assert.deepEqual([...ctx.STGalgameEngine.plugins.listCueHandlers()], ['BGM', 'SHAKE']);
+
+  const script = [
+    '[BGM: summer_breeze | volume=0.8 | fade=1.5]',
+    '[FX: screen | shake]',
+    '[CG: opening | enter]',
+    '[SHAKE: heavy | duration=400]',
+    '{艾琳(开心)}听见海边的音乐了吗？'
+  ].join('\n');
+  const parsed = ctx.STGalgameEngine.parser.parseScript(script);
+  assert.equal(parsed.scriptLines.length, 1);
+  assert.equal(parsed.scriptLines[0].pluginCues.length, 4, '含变换词的 [FX/CG] 指令必须进入 pluginCues，不得被 L2D 规则劫持');
+  assert.deepEqual([...parsed.castNames], ['艾琳'], '插件指令标签不得被误加入 castNames');
+  assert.equal(parsed.scriptLines[0].pluginCues[0].tag, 'BGM');
+  assert.equal(parsed.scriptLines[0].pluginCues[0].params.volume, '0.8');
+  assert.equal(parsed.scriptLines[0].pluginCues[1].tag, 'FX');
+  assert.equal(parsed.scriptLines[0].pluginCues[2].tag, 'CG');
+  assert.equal(parsed.scriptLines[0].pluginCues[3].tag, 'SHAKE');
+
+  ctx.STGalgameEngine.stage.loadScript(script, { renderStream: false, preload: false });
+  ctx.STGalgameEngine.stage.showLine(0);
+  assert.equal(received.length, 2);
+  assert.equal(beforeSteps.length, 1);
+  offBgm();
+  assert.deepEqual([...ctx.STGalgameEngine.plugins.listCueHandlers()], ['SHAKE']);
+});
+
+test('14. Shadow DOM 隔离 + JSON Schema + TypeScript 类型 + CLI doctor 体检实测', () => {
+  // 1) Schema & .d.ts 存在且合法
+  const schemaPath = path.join(root, 'schemas', 'assets-manifest.schema.json');
+  const dtsPath = path.join(root, 'types', 'index.d.ts');
+  assert.ok(fs.existsSync(schemaPath), '缺失 schemas/assets-manifest.schema.json');
+  assert.ok(fs.existsSync(dtsPath), '缺失 types/index.d.ts');
+  const schemaObj = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
+  assert.equal(schemaObj.properties.schemaVersion.const, 1);
+  assert.ok(fs.readFileSync(dtsPath, 'utf8').includes('interface STGalgameEngineAPI'));
+
+  // 2) wand-settings.js 打开弹窗时调用 attachShadow({ mode: 'open' }) 实现真 Shadow DOM 隔离
+  const adapter = { id: 'shadow-test', presetCharacters: { 露娜: { sprite: 'luna.png' } } };
+  const ctx = createHeadlessSandbox(adapter, { autoMount: false, wandSettings: true });
+  let shadowCreated = null;
+  ctx.document.createElement = () => ({
+    style: {}, dataset: {},
+    attachShadow(opts) { shadowCreated = opts; return { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] }; },
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener() {}, setAttribute() {}, getAttribute() { return ''; }, appendChild() {}, remove() {},
+    querySelector() { return null; }, querySelectorAll() { return []; }, children: [],
+  });
+  vm.runInContext(wandCode, ctx);
+  ctx.STGalgameWand.open();
+  assert.equal(shadowCreated && shadowCreated.mode, 'open', 'wand-settings 弹窗应使用 open Shadow DOM 隔离');
+
+  // 3) CLI doctor 离线校验：合法 manifest 通过、含拼写错误告警、缺必填字段阻断报错
+  const cli = path.join(root, 'bin', 'st-galgame-engine.mjs');
+  const exampleManifest = path.join(root, 'skills', 'st-galgame-engine', 'references', 'assets-manifest.example.json');
+  const okOut = execFileSync(process.execPath, [cli, 'doctor', exampleManifest], { encoding: 'utf8' });
+  assert.ok(okOut.includes('0 error(s)'));
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-galgame-doctor-'));
+  try {
+    const warnManifest = path.join(tmpDir, 'warn.json');
+    fs.writeFileSync(warnManifest, JSON.stringify({
+      assetBaseUrl: 'https://testingcf.jsdelivr.net/gh/foo/bar@main',
+      characters: { 艾琳: { sprite: 'a.png', emotionSprits: { happy: 'b.png' } } }
+    }), 'utf8');
+    const warnOut = execFileSync(process.execPath, [cli, 'doctor', warnManifest], { encoding: 'utf8' });
+    assert.ok(warnOut.includes('emotionSprits'), 'doctor 未检出字段拼写错误');
+    assert.ok(warnOut.includes('@main'), 'doctor 未告警 @main 缓存风险');
+
+    const badManifest = path.join(tmpDir, 'bad.json');
+    fs.writeFileSync(badManifest, JSON.stringify({
+      assetBaseUrl: '',
+      backdrops: [{ id: 'bg1' }],
+      characters: { 艾琳: { sprite: 'rel/a.png' } }
+    }), 'utf8');
+    let failed = false;
+    try {
+      execFileSync(process.execPath, [cli, 'doctor', badManifest], { stdio: 'pipe' });
+    } catch (_) {
+      failed = true;
+    }
+    assert.equal(failed, true, 'doctor 应对缺失 backdrop file 与空 assetBaseUrl 返回非零退出码');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('15. 切后台 AudioContext 挂起恢复 + BroadcastChannel 跨楼层同步 + 调色盘纯黑 hexToRgba 回归测试', async () => {
+  // 1) visibilitychange 触发 AudioContext.suspend() / resume()
+  const visHandlers = [];
+  let audioState = 'running';
+  let suspendedCount = 0;
+  let resumedCount = 0;
+  const ctxA = createHeadlessSandbox({ id: 'bc-room', soundKey: 'bc_sound_v1', prefKey: 'bc_pref_v1', storageKey: 'bc_cfg_v1', presetCharacters: {} }, { autoMount: true, dialogueStream: false });
+  const sharedStorage = new Map();
+  const makeStorage = () => ({
+    getItem: k => (sharedStorage.has(k) ? sharedStorage.get(k) : null),
+    setItem: (k, v) => sharedStorage.set(k, String(v)),
+    removeItem: k => sharedStorage.delete(k),
+  });
+  ctxA.localStorage = makeStorage();
+  ctxA.document.addEventListener = (ev, fn) => { if (ev === 'visibilitychange') visHandlers.push(fn); };
+  ctxA.document.visibilityState = 'visible';
+  ctxA.document.hidden = false;
+  ctxA.AudioContext = function MockAC() {
+    return {
+      get state() { return audioState; },
+      currentTime: 0,
+      destination: {},
+      createOscillator: () => ({ type: '', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start() {}, stop() {} }),
+      createGain: () => ({ gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }),
+      suspend: async () => { audioState = 'suspended'; suspendedCount++; },
+      resume: async () => { audioState = 'running'; resumedCount++; },
+    };
+  };
+
+  // Mock BroadcastChannel 总线，验证跨楼层同步静音与热更新清单
+  const bus = new Map();
+  class MockBC {
+    constructor(name) {
+      this.name = name;
+      if (!bus.has(name)) bus.set(name, new Set());
+      bus.get(name).add(this);
+    }
+    postMessage(data) {
+      for (const peer of bus.get(this.name) || []) {
+        if (peer !== this && typeof peer.onmessage === 'function') {
+          peer.onmessage({ data });
+        }
+      }
+    }
+    close() { bus.get(this.name)?.delete(this); }
+  }
+  ctxA.BroadcastChannel = MockBC;
+  vm.runInContext(coreCode, ctxA);
+
+  const ctxB = createHeadlessSandbox({ id: 'bc-room', soundKey: 'bc_sound_v1', prefKey: 'bc_pref_v1', storageKey: 'bc_cfg_v1', presetCharacters: {} }, { autoMount: true, dialogueStream: false });
+  ctxB.localStorage = makeStorage();
+  ctxB.BroadcastChannel = MockBC;
+  ctxB.requestAnimationFrame = (fn) => { fn(); return 1; };
+  vm.runInContext(coreCode, ctxB);
+
+  // 触发音频创建并测试切后台挂起 & 恢复
+  ctxA.STGalgameEngine.audio.playTypeTick('艾琳');
+  ctxA.document.visibilityState = 'hidden';
+  ctxA.document.hidden = true;
+  for (const fn of visHandlers) fn();
+  assert.equal(suspendedCount, 1, '切后台时应挂起 AudioContext');
+  ctxA.document.visibilityState = 'visible';
+  ctxA.document.hidden = false;
+  for (const fn of visHandlers) fn();
+  assert.equal(resumedCount, 1, '切回前台时应恢复 AudioContext');
+
+  // 楼层 A 静音 + 热更新清单 -> 楼层 B 自动通过 BroadcastChannel 实时同步
+  ctxA.STGalgameEngine.audio.toggleMute();
+  assert.equal(ctxB.STGalgameEngine.audio.isMuted(), true, 'BroadcastChannel 应跨楼层同步静音状态');
+  ctxA.STGalgameEngine.assets.applyManifest({
+    mediaBindingVersion: 'bc-v2',
+    assetBaseUrl: 'https://cdn.example.test/bc-v2',
+    backdrops: [{ id: 'bc_bg', name: '跨楼层背景', file: 'bg/bc.jpg', keywords: ['广场'] }],
+    characters: { 跨楼层角色: { sprite: 'sprites/bc.png' } }
+  });
+  assert.equal(ctxB.STGalgameEngine.assets.getAssetBase(), 'https://cdn.example.test/bc-v2', 'BroadcastChannel 应跨楼层同步新图床基址');
+  assert.equal(ctxB.STGalgameEngine.assets.getCharAsset('跨楼层角色', '平静').sprite, 'https://cdn.example.test/bc-v2/sprites/bc.png');
+
+  // 2) preview-workbench.html hexToRgba('#000000', 80) 不得把纯黑误变纯白
+  const wbHtml = fs.readFileSync(path.join(root, 'dist', 'preview-workbench.html'), 'utf8');
+  const fnMatch = wbHtml.match(/function hexToRgba\([\s\S]*?\n  \}/);
+  assert.ok(fnMatch, '未在 preview-workbench.html 找到 hexToRgba');
+  const hexToRgba = vm.runInNewContext('(' + fnMatch[0] + ')');
+  assert.equal(hexToRgba('#000000', 80), 'rgba(0, 0, 0, 0.80)');
+  assert.equal(hexToRgba('#001a33', 0), 'rgba(0, 26, 51, 0.00)');
 });

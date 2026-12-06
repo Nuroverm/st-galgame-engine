@@ -1,8 +1,8 @@
 # 图床链接接入 & 远程 `assets-manifest.json` 在线热更新指南
 
-在 `st-galgame-engine@v1.2.0+` 中，推荐采用**「引擎内核 × 角色卡瘦壳 × 云端 JSON 图床清单」三层彻底解耦架构**：
+在 `st-galgame-engine@v1.3.0+` 中，推荐采用**「引擎内核 × 角色卡瘦壳 × 云端 JSON 图床清单」三层彻底解耦架构**：
 
-1. **引擎内核**：锁定 `Nuroverm/st-galgame-engine@v1.2.0`（4 线 jsDelivr CDN 自动容灾）。
+1. **引擎内核**：锁定 `Nuroverm/st-galgame-engine@v1.3.0`（4 线 jsDelivr CDN 自动容灾）。
 2. **角色卡内 `adapter.js`**：只留轻量兜底配置 + 一行 **`assetManifestUrl`** 指向你的云端 `assets-manifest.json`。
 3. **云端可编辑 `assets-manifest.json`**：把所有图床域名、角色立绘、10 套表情、换装、动态 WebM 与场景背景路径全部放进这份独立 JSON。以后**换图床、修某张立绘白底、加新换装、加新角色，只需编辑云端 JSON 并递增 `mediaBindingVersion`，全部老玩家下次打开自动在线热更新，完全不用重新导入角色卡！**
 

@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/schemas/assets-manifest.schema.json",
+  "title": "st-galgame-engine Assets Manifest",
+  "description": "Editable remote JSON asset manifest for st-galgame-engine online hot updates (assetManifestUrl).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "mediaBindingVersion": {
+      "type": "string",
+      "description": "Increment whenever sprite/outfit/backdrop URLs change so players auto-refresh without re-importing the card."
+    },
+    "version": { "type": "string", "description": "Alias for mediaBindingVersion." },
+    "assetBaseUrl": {
+      "type": "string",
+      "description": "Root URL for relative asset paths (pin an immutable commit SHA/tag on jsDelivr, or use GitHub Pages / R2)."
+    },
+    "defaultAssetBaseUrl": { "type": "string", "description": "Alias for assetBaseUrl." },
+    "defaultBackdropId": { "type": "string" },
+    "defaultBackdrop": { "type": "string" },
+    "backdrops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "anyOf": [{ "required": ["file"] }, { "required": ["url"] }],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string" },
+          "file": { "type": "string" },
+          "url": { "type": "string" },
+          "keywords": { "type": "array", "items": { "type": "string" } },
+          "atmosphere": { "type": "string", "enum": ["none", "sea", "indoor", "rain"] }
+        }
+      }
+    },
+    "autoOutfitRules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outfit"],
+        "properties": {
+          "outfit": { "type": "string", "minLength": 1 },
+          "keywords": { "type": "array", "items": { "type": "string" } },
+          "midKeywords": { "type": "array", "items": { "type": "string" } },
+          "pattern": { "type": "string" },
+          "midPattern": { "type": "string" }
+        }
+      }
+    },
+    "avatarColors": { "type": "object", "additionalProperties": { "type": "string" } },
+    "circleTags": { "type": "object", "additionalProperties": { "type": "string" } },
+    "characterGroups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "names"],
+        "properties": {
+          "label": { "type": "string" },
+          "names": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "outfitItems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "label"],
+        "properties": {
+          "key": { "type": "string" },
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "bgm": {
+      "type": "object",
+      "description": "Optional BGM track map consumed by BGM plugin handlers.",
+      "additionalProperties": { "type": "string" }
+    },
+    "voice": {
+      "type": "object",
+      "description": "Optional TTS / voice routing config consumed by VOICE plugin handlers.",
+      "additionalProperties": true
+    },
+    "characters": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/characterAsset" }
+    },
+    "presetCharacters": {
+      "type": "object",
+      "description": "Alias for characters.",
+      "additionalProperties": { "$ref": "#/$defs/characterAsset" }
+    }
+  },
+  "$defs": {
+    "emotionMap": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "outfitAsset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "heightCm": { "type": "number" },
+        "scale": { "type": "number" },
+        "spriteScale": { "type": "number" },
+        "videoScale": { "type": "number" },
+        "offsetX": { "type": "number" },
+        "offsetY": { "type": "number" },
+        "avatar": { "type": "string" },
+        "sprite": { "type": "string" },
+        "dynamicVideo": { "type": "string" },
+        "emotionAvatars": { "$ref": "#/$defs/emotionMap" },
+        "emotionSprites": { "$ref": "#/$defs/emotionMap" },
+        "emotionVideos": { "$ref": "#/$defs/emotionMap" }
+      }
+    },
+    "characterAsset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": { "type": "string" },
+        "heightCm": { "type": "number" },
+        "scale": { "type": "number" },
+        "spriteScale": { "type": "number" },
+        "videoScale": { "type": "number" },
+        "offsetX": { "type": "number" },
+        "offsetY": { "type": "number" },
+        "avatar": { "type": "string" },
+        "sprite": { "type": "string" },
+        "dynamicVideo": { "type": "string" },
+        "live2dUrl": { "type": "string" },
+        "l2dModelUrl": { "type": "string" },
+        "voice": { "type": ["string", "object"] },
+        "defaultOutfitOnly": { "type": "boolean" },
+        "mediaBindingVersion": { "type": "string" },
+        "emotionAvatars": { "$ref": "#/$defs/emotionMap" },
+        "emotionSprites": { "$ref": "#/$defs/emotionMap" },
+        "emotionVideos": { "$ref": "#/$defs/emotionMap" },
+        "outfits": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/outfitAsset" }
+        }
+      }
+    }
+  }
+}

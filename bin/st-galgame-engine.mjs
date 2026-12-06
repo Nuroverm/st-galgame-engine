@@ -12,11 +12,15 @@
  *   build --adapter <file> --out <file>
  *         [--theme default|cyberpunk|washi|retro-rpg|cinema|frosted-glass]
  *         [--html <file>] [--css <file>]
- *         [--mode cdn|inline] [--repo Nuroverm/st-galgame-engine] [--ref v1.2.0]
+ *         [--mode cdn|inline] [--repo Nuroverm/st-galgame-engine] [--ref v1.3.0]
  *         [--asset-base <url>] [--modules <json>] [--regex-json <file>]
  *         [--streaming-out <file>] [--preview-out <file>] [--skip-cdn-check]
  *     Compile a SillyTavern single-fence HTML shell with all 5 safety guardrails
  *     and optionally emit a ready-to-import SillyTavern Regex JSON file.
+ *
+ *   doctor <manifest.json|project-dir> [--online] [--timeout 5000]
+ *     Validate assets-manifest.json schema/typos, adapter guardrails & persistence keys,
+ *     and (with --online) probe remote HTTP 200, CORS headers, and asset size budgets.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,6 +29,7 @@ import {
   BUILT_IN_THEMES,
   DEFAULT_ENGINE_REF,
   DEFAULT_ENGINE_REPO,
+  assertScriptGuardrails,
   buildShellHtmlDoc,
   buildSillyTavernRegexJson,
   ensureSingleHtmlFence,
@@ -32,6 +37,7 @@ import {
   readStreamingTemplateHtml,
   readThemeCss,
 } from '../src/build-shell.mjs';
+import { fetchWithTimeout } from '../src/shared/cdn.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -46,7 +52,7 @@ const PRESET_MODULES = {
 };
 
 function printUsage() {
-  console.log(`st-galgame-engine CLI (v1.2.0)
+  console.log(`st-galgame-engine CLI (v1.3.0)
 
 Usage:
   st-galgame-engine themes
@@ -59,6 +65,7 @@ Usage:
                           [--asset-base <url>] [--modules '<json>']
                           [--regex-json <path>] [--streaming-out <path>]
                           [--preview-out <path>] [--skip-cdn-check]
+  st-galgame-engine doctor <manifest.json|project-dir> [--online] [--timeout 5000]
   (Omit --html / --css to directly use any built-in native theme via --theme.)
 `);
 }
@@ -195,6 +202,175 @@ async function cmdBuild(flags) {
   }
 }
 
+async function cmdDoctor(positional, flags) {
+  const rawTarget = positional[0] || '.';
+  const targetPath = path.resolve(rawTarget);
+  const online = Boolean(flags.online);
+  const timeoutMs = Number(flags.timeout) || 5000;
+  const errors = [];
+  const warnings = [];
+  const notes = [];
+
+  if (!fs.existsSync(targetPath)) {
+    console.error(`[ERROR] Target does not exist: ${targetPath}`);
+    process.exit(1);
+  }
+
+  const stat = fs.statSync(targetPath);
+  const manifestPath = stat.isDirectory() ? path.join(targetPath, 'assets-manifest.json') : (targetPath.endsWith('.json') ? targetPath : '');
+  const adapterPath = stat.isDirectory() ? path.join(targetPath, 'adapter.js') : (targetPath.endsWith('.js') ? targetPath : '');
+
+  const ROOT_KEYS = new Set([
+    '$schema', 'schemaVersion', 'mediaBindingVersion', 'version', 'assetBaseUrl', 'defaultAssetBaseUrl',
+    'defaultBackdropId', 'defaultBackdrop', 'backdrops', 'autoOutfitRules', 'avatarColors', 'circleTags',
+    'characterGroups', 'outfitItems', 'bgm', 'voice', 'characters', 'presetCharacters',
+  ]);
+  const CHAR_KEYS = new Set([
+    'color', 'heightCm', 'scale', 'spriteScale', 'videoScale', 'offsetX', 'offsetY',
+    'avatar', 'sprite', 'dynamicVideo', 'live2dUrl', 'l2dModelUrl', 'voice',
+    'defaultOutfitOnly', 'mediaBindingVersion', 'emotionAvatars', 'emotionSprites', 'emotionVideos', 'outfits',
+  ]);
+  const OUTFIT_KEYS = new Set([
+    'heightCm', 'scale', 'spriteScale', 'videoScale', 'offsetX', 'offsetY',
+    'avatar', 'sprite', 'dynamicVideo', 'emotionAvatars', 'emotionSprites', 'emotionVideos',
+  ]);
+  const VALID_ATMO = new Set(['none', 'sea', 'indoor', 'rain']);
+  const urlsToProbe = [];
+
+  if (manifestPath && fs.existsSync(manifestPath)) {
+    let manifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    } catch (err) {
+      errors.push(`assets-manifest.json JSON 语法错误: ${err.message}`);
+    }
+    if (manifest && (typeof manifest !== 'object' || Array.isArray(manifest))) {
+      errors.push('assets-manifest.json 根节点必须是 JSON 对象');
+      manifest = null;
+    }
+    if (manifest) {
+      for (const k of Object.keys(manifest)) {
+        if (!ROOT_KEYS.has(k)) warnings.push(`manifest 未知顶级字段 "${k}"（请检查拼写）`);
+      }
+      const base = String(manifest.assetBaseUrl || manifest.defaultAssetBaseUrl || '').trim().replace(/\/+$/, '');
+      if (/@(?:main|master)(?:\/|$)/i.test(base) && /jsdelivr\.net/i.test(base)) {
+        warnings.push(`assetBaseUrl 使用了易被缓存滞后的分支引用 (${base})，生产环境请改为固定 commit SHA 或 Tag`);
+      }
+      if (/YOUR_USER|YOUR_ASSETS_REPO|COMMIT_SHA/i.test(base)) {
+        warnings.push(`assetBaseUrl 仍包含模板占位符 (${base})，发布前请替换为真实图床地址`);
+      }
+      let hasRelativePath = false;
+      const collectUrl = (label, raw) => {
+        const s = String(raw || '').trim();
+        if (!s || /^data:/i.test(s)) return;
+        if (/^https?:\/\//i.test(s)) {
+          urlsToProbe.push({ label, url: s });
+        } else {
+          hasRelativePath = true;
+          if (base && /^https?:\/\//i.test(base)) {
+            urlsToProbe.push({ label, url: base + '/' + s.replace(/^\/+/, '') });
+          }
+        }
+      };
+
+      if (Array.isArray(manifest.backdrops)) {
+        for (const [idx, bg] of manifest.backdrops.entries()) {
+          if (!bg || typeof bg !== 'object') { errors.push(`backdrops[${idx}] 必须是对象`); continue; }
+          if (!bg.id) errors.push(`backdrops[${idx}] 缺少必填字段 id`);
+          if (!bg.file && !bg.url) errors.push(`backdrops[${idx}] (${bg.id || 'unnamed'}) 缺少 file 或 url`);
+          if (bg.atmosphere && !VALID_ATMO.has(bg.atmosphere)) {
+            warnings.push(`backdrops[${idx}] (${bg.id}) 的 atmosphere="${bg.atmosphere}" 非标准值（支持 none/sea/indoor/rain）`);
+          }
+          collectUrl(`backdrop:${bg.id || idx}`, bg.file || bg.url);
+        }
+      }
+
+      const chars = manifest.characters || manifest.presetCharacters || {};
+      if (typeof chars !== 'object' || Array.isArray(chars)) {
+        errors.push('characters 必须是对象映射');
+      } else {
+        for (const [name, ch] of Object.entries(chars)) {
+          if (!ch || typeof ch !== 'object') { errors.push(`characters["${name}"] 必须是对象`); continue; }
+          for (const ck of Object.keys(ch)) {
+            if (!CHAR_KEYS.has(ck)) warnings.push(`characters["${name}"] 含未知字段 "${ck}"（疑似拼写错误）`);
+          }
+          collectUrl(`char:${name}:sprite`, ch.sprite);
+          collectUrl(`char:${name}:video`, ch.dynamicVideo);
+          collectUrl(`char:${name}:avatar`, ch.avatar);
+          for (const mapKey of ['emotionSprites', 'emotionVideos', 'emotionAvatars']) {
+            if (ch[mapKey] && typeof ch[mapKey] === 'object') {
+              for (const [ek, ev] of Object.entries(ch[mapKey])) collectUrl(`char:${name}:${mapKey}.${ek}`, ev);
+            }
+          }
+          if (ch.outfits && typeof ch.outfits === 'object') {
+            for (const [oname, ov] of Object.entries(ch.outfits)) {
+              if (!ov || typeof ov !== 'object') continue;
+              for (const ok of Object.keys(ov)) {
+                if (!OUTFIT_KEYS.has(ok)) warnings.push(`characters["${name}"].outfits["${oname}"] 含未知字段 "${ok}"`);
+              }
+              collectUrl(`char:${name}:outfit:${oname}:sprite`, ov.sprite);
+              collectUrl(`char:${name}:outfit:${oname}:video`, ov.dynamicVideo);
+            }
+          }
+        }
+      }
+      if (hasRelativePath && !base) {
+        errors.push('manifest 中存在相对资源路径，但 assetBaseUrl 为空');
+      }
+      notes.push(`已校验 manifest: ${manifestPath}（角色 ${Object.keys(chars).length} 位，背景 ${(manifest.backdrops || []).length} 张，资源路径 ${urlsToProbe.length} 条）`);
+    }
+  } else if (manifestPath && !stat.isDirectory()) {
+    errors.push(`未找到 manifest 文件: ${manifestPath}`);
+  }
+
+  if (adapterPath && fs.existsSync(adapterPath)) {
+    const adapterSrc = fs.readFileSync(adapterPath, 'utf8');
+    try {
+      assertScriptGuardrails(adapterSrc, path.basename(adapterPath));
+      notes.push(`adapter.js 通过全部 5 道 SillyTavern 编译护栏: ${adapterPath}`);
+    } catch (err) {
+      errors.push(`adapter.js 护栏失败: ${err.message}`);
+    }
+    if (/myproj_gal_config_v1|my-project-v1/i.test(adapterSrc)) {
+      warnings.push('adapter.js 仍使用默认模板隔离键 (myproj_*)，正式发布前请改为当前作品专属前缀');
+    }
+    if (/YOUR_USER|YOUR_ASSETS_REPO/i.test(adapterSrc)) {
+      warnings.push('adapter.js 仍包含 YOUR_USER/YOUR_ASSETS_REPO 占位图床链接');
+    }
+  }
+
+  if (online && urlsToProbe.length > 0) {
+    const sample = urlsToProbe.slice(0, 20);
+    notes.push(`在线探活开始：检查前 ${sample.length} 条资源链接（超时 ${timeoutMs}ms）...`);
+    for (const item of sample) {
+      try {
+        const r = await fetchWithTimeout(item.url, { method: 'HEAD' }, timeoutMs);
+        if (!r || !r.ok) {
+          errors.push(`[ONLINE HTTP ${r ? r.status : 0}] ${item.label} -> ${item.url}`);
+          continue;
+        }
+        const acao = r.headers && typeof r.headers.get === 'function' ? r.headers.get('access-control-allow-origin') : '';
+        if (!acao) {
+          warnings.push(`[CORS 缺失] ${item.label} 未返回 Access-Control-Allow-Origin（离线缓存/Canvas 裁切可能受限）: ${item.url}`);
+        }
+        const len = Number(r.headers && r.headers.get('content-length')) || 0;
+        if (len > 3 * 1024 * 1024) {
+          warnings.push(`[单文件偏大 ${(len / 1048576).toFixed(2)} MB] ${item.label} -> ${item.url}`);
+        }
+      } catch (err) {
+        errors.push(`[ONLINE ERR ${err.message}] ${item.label} -> ${item.url}`);
+      }
+    }
+  }
+
+  console.log('=== st-galgame-engine doctor report ===');
+  for (const n of notes) console.log('  [OK]   ' + n);
+  for (const w of warnings) console.log('  [WARN] ' + w);
+  for (const e of errors) console.log('  [ERR]  ' + e);
+  console.log(`Summary: ${errors.length} error(s), ${warnings.length} warning(s).`);
+  if (errors.length > 0) process.exit(1);
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const { flags, positional } = parseFlags(rest);
 
@@ -209,6 +385,8 @@ if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') {
   cmdInit(positional, flags);
 } else if (cmd === 'build') {
   await cmdBuild(flags);
+} else if (cmd === 'doctor') {
+  await cmdDoctor(positional, flags);
 } else {
   console.error(`Unknown command: ${cmd}`);
   printUsage();

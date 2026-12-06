@@ -1,4 +1,5 @@
 {
+  "$schema": "https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/schemas/assets-manifest.schema.json",
   "schemaVersion": 1,
   "mediaBindingVersion": "2026-12-07-v1",
   "assetBaseUrl": "https://testingcf.jsdelivr.net/gh/YOUR_USER/YOUR_ASSETS_REPO@COMMIT_SHA",

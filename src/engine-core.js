@@ -1,5 +1,20 @@
+import {
+  expandMirrorUrls,
+  fetchWithTimeout,
+  isStaleSameGithubRepoUrl,
+  rememberStickyMirror,
+  rewriteUrlHostIfSticky,
+} from './shared/cdn.js';
+import {
+  fetchRemoteManifest,
+  mergeManifestIntoState,
+} from './shared/manifest.js';
+import { createPluginRegistry } from './core/plugins.js';
+
 (function () {
   'use strict';
+
+  const pluginRegistry = createPluginRegistry();
 
   try {
     const _curSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? String(document.currentScript.src) : '';
@@ -334,16 +349,40 @@
       } catch (_) {}
     }
 
+    function broadcastCrossFloor(type, payload) {
+      try {
+        if (window.__ST_GALGAME_BC__) window.__ST_GALGAME_BC__.postMessage({ type, payload });
+      } catch (_) {}
+    }
+
+    function syncMuted() {
+      let next = muted;
+      try { next = localStorage.getItem(SOUND_KEY) === '1'; } catch (_) {}
+      muted = Boolean(next);
+      if (muted) stopAmbient();
+      return muted;
+    }
+
     function toggleMute(bgId, isRain) {
       muted = !muted;
       try { localStorage.setItem(SOUND_KEY, muted ? '1' : '0'); } catch (_) {}
       if (muted) stopAmbient();
       else if (bgId) startAmbient(bgId, isRain);
+      broadcastCrossFloor('configSync', { muted });
       return muted;
+    }
+
+    function suspend() {
+      try { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); } catch (_) {}
+    }
+
+    function resume() {
+      try { if (ctx && ctx.state === 'suspended' && !muted) ctx.resume().catch(() => {}); } catch (_) {}
     }
 
     return {
       isMuted: () => muted,
+      syncMuted,
       toggleMute,
       playTypeTick,
       playCameraSfx,
@@ -351,6 +390,8 @@
       playCameraPan,
       startAmbient,
       stopAmbient,
+      suspend,
+      resume,
       wake: ensureCtx
     };
   })();
@@ -541,12 +582,13 @@
            null;
   }
 
+  const _HTML_AMP = String.fromCharCode(38);
   function esc(s) {
     return String(s == null ? '' : s)
-      .replace(/&/g, '&' + 'amp;')
-      .replace(/</g, '&' + 'lt;')
-      .replace(/>/g, '&' + 'gt;')
-      .replace(/"/g, '&' + 'quot;');
+      .replace(/&/g, _HTML_AMP + 'amp;')
+      .replace(/</g, _HTML_AMP + 'lt;')
+      .replace(/>/g, _HTML_AMP + 'gt;')
+      .replace(/"/g, _HTML_AMP + 'quot;');
   }
 
   function hashColor(name) {
@@ -589,6 +631,11 @@
     const normalizeManagedMedia = (cfg) => {
       cfg.characters = cfg.characters || {};
       const adapterMediaVer = ADAPTER.mediaBindingVersion || '';
+      // 若已通过远程 assets-manifest.json 热更新到独立清单版本，不得被卡内静态旧预设回滚覆盖
+      const hasHotManifest = Boolean(cfg.manifestVersion && (cfg.assetManifestUrl || ADAPTER.assetManifestUrl));
+      if (hasHotManifest && cfg.manifestVersion !== adapterMediaVer) {
+        return cfg;
+      }
       for (const [name, preset] of Object.entries(ADAPTER.presetCharacters || {})) {
         if (!preset || !(preset.mediaBindingVersion || adapterMediaVer)) continue;
         const character = cfg.characters[name] || {};
@@ -624,21 +671,23 @@
     }
     const applyPatch = (p) => {
       if (!p || typeof p !== 'object') return;
+      if (typeof p.assetManifestUrl === 'string' && p.assetManifestUrl.trim()) {
+        merged.assetManifestUrl = p.assetManifestUrl.trim();
+      }
+      if (typeof p.manifestEtag === 'string' && p.manifestEtag.trim()) {
+        merged.manifestEtag = p.manifestEtag.trim();
+      }
+      if (typeof p.manifestVersion === 'string' && p.manifestVersion.trim()) {
+        merged.manifestVersion = p.manifestVersion.trim();
+      }
+      if (typeof p.mediaBindingVersion === 'string' && p.mediaBindingVersion.trim()) {
+        merged.mediaBindingVersion = p.mediaBindingVersion.trim();
+      }
       if (typeof p.assetBaseUrl === 'string' && p.assetBaseUrl.trim()) {
         const savedBase = p.assetBaseUrl.trim();
-        // 同一个 GitHub 仓库的旧 commit/tag/@main 缓存地址不得覆盖新版角色卡声明的 defaultAssetBaseUrl（防止旧卡缓存劫持导致新头像404/旧白底图回流）
-        const extractGhRepo = (u) => {
-          const m = String(u || '').match(/\/gh\/([^/@]+\/[^/@]+)@/i);
-          return m ? m[1].toLowerCase() : '';
-        };
-        const savedRepo = extractGhRepo(savedBase);
-        const defRepo = extractGhRepo(defaultBase);
-        const isStaleRefOfSameRepo = Boolean(
-          /^https?:\/\//i.test(defaultBase) &&
-          savedRepo && defRepo && savedRepo === defRepo &&
-          savedBase.replace(/\/+$/, '') !== defaultBase.replace(/\/+$/, '')
-        );
-        if (!isStaleRefOfSameRepo) {
+        // 同一个 GitHub 仓库的旧 commit/tag/@main 缓存地址不得覆盖新版角色卡声明的 defaultAssetBaseUrl（除非已走远程热更新清单版本）
+        const isHotUpdatedBase = Boolean(merged.manifestVersion && (merged.assetManifestUrl || ADAPTER.assetManifestUrl));
+        if (isHotUpdatedBase || !isStaleSameGithubRepoUrl(savedBase, defaultBase)) {
           merged.assetBaseUrl = savedBase;
         }
       }
@@ -696,17 +745,31 @@
     return normalizeManagedMedia(merged);
   }
 
-  function saveSharedConfig(cfg) {
+  function saveSharedConfig(cfg, opts) {
+    const o = opts || {};
     const cleanCfg = {
       scaleVersion: ADAPTER.scaleVersion || '',
       assetBaseUrl: typeof cfg.assetBaseUrl === 'string' ? cfg.assetBaseUrl.trim() : '',
       characters: cfg.characters || {}
     };
+    if (typeof cfg.assetManifestUrl === 'string' && cfg.assetManifestUrl.trim()) {
+      cleanCfg.assetManifestUrl = cfg.assetManifestUrl.trim();
+    }
+    if (typeof cfg.manifestEtag === 'string' && cfg.manifestEtag.trim()) {
+      cleanCfg.manifestEtag = cfg.manifestEtag.trim();
+    }
+    if (typeof cfg.manifestVersion === 'string' && cfg.manifestVersion.trim()) {
+      cleanCfg.manifestVersion = cfg.manifestVersion.trim();
+    }
+    if (typeof cfg.mediaBindingVersion === 'string' && cfg.mediaBindingVersion.trim()) {
+      cleanCfg.mediaBindingVersion = cfg.mediaBindingVersion.trim();
+    }
     if (isPortalMode) {
       try {
         window.parent.postMessage({ type: 'st-gal-portal-save-cfg', portalId: portalBootData.portalId, cfg: cleanCfg }, '*');
       } catch (_) {}
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCfg)); } catch (_) {}
+      if (o.broadcast !== false) broadcastCrossFloor('configSync', { assetBaseUrl: cleanCfg.assetBaseUrl });
       return;
     }
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCfg)); } catch (_) {}
@@ -725,6 +788,7 @@
     try {
       hostWindow().dispatchEvent(new CustomEvent(SYNC_EVENT, { detail: cleanCfg }));
     } catch (_) {}
+    if (o.broadcast !== false) broadcastCrossFloor('configSync', { assetBaseUrl: cleanCfg.assetBaseUrl });
   }
 
   let userCfg = loadSharedConfig();
@@ -1144,10 +1208,18 @@
     const playItems = [];
     const castSet = new Set();
     let pendingCues = [];
+    let pendingPluginCues = [];
 
     const tagRe = /^(?:\{([^}()（）]+?)(?:[（(]([^)）]+)[)）])?\}|\[([^\]|]+?)(?:\|([^\]]+))?\])\s*([\s\S]*)$/;
 
     for (const line of lines) {
+      // 插件指令优先判定（已排除 L2D），防止 [FX: screen | shake] / [CG: opening | enter] 被形式三 L2D 规则误劫持为角色名
+      const pluginCue = pluginRegistry.parsePluginCueLine(line);
+      if (pluginCue) {
+        pendingPluginCues.push(pluginCue);
+        continue;
+      }
+
       const cue = parseStandaloneCueLine(line);
       if (cue) {
         if (!isCameraTarget(cue.target) && !isAllTarget(cue.target)) {
@@ -1168,6 +1240,8 @@
           let emotionExplicit = false;
           const lineCues = pendingCues.slice();
           pendingCues = [];
+          const linePluginCues = pendingPluginCues.slice();
+          pendingPluginCues = [];
           let inlineLabels = [];
 
           if (metaRaw) {
@@ -1201,6 +1275,7 @@
             emotionExplicit,
             text,
             cues: lineCues,
+            pluginCues: linePluginCues,
             inlineLabels
           };
           displayItems.push(item);
@@ -1215,20 +1290,23 @@
         emotion: '',
         text: line,
         cues: pendingCues.slice(),
+        pluginCues: pendingPluginCues.slice(),
         inlineLabels: []
       };
       pendingCues = [];
+      pendingPluginCues = [];
       displayItems.push(narrItem);
       playItems.push(narrItem);
     }
 
-    if (pendingCues.length > 0) {
+    if (pendingCues.length > 0 || pendingPluginCues.length > 0) {
       playItems.push({
         type: 'stage',
         speaker: '',
         emotion: '',
-        text: '【舞台演出】' + formatCueSummary(pendingCues),
+        text: pendingCues.length > 0 ? ('【舞台演出】' + formatCueSummary(pendingCues)) : '【扩展演出】',
         cues: pendingCues.slice(),
+        pluginCues: pendingPluginCues.slice(),
         inlineLabels: []
       });
     }
@@ -1779,10 +1857,10 @@
     if (embeddedVideo) return embeddedVideo;
     const embeddedSprite = (window.__WS_EMBEDDED_SPRITES__ || {})[relativeKey];
     if (embeddedSprite) return embeddedSprite;
-    if (/^(https?:|\/)/i.test(u)) return encodeURI(u);
+    if (/^(https?:|\/)/i.test(u)) return rewriteUrlHostIfSticky(encodeURI(u), hostWindow());
     const base = getActiveAssetBase();
     const joined = base ? (base + '/' + u.replace(/^\/+/, '')) : u;
-    return encodeURI(joined);
+    return rewriteUrlHostIfSticky(encodeURI(joined), hostWindow());
   }
 
   // ==================== 小剧场偏好设置 & 美术资源本地持久缓存（宿主共享 + CacheStorage / IndexedDB） ====================
@@ -1886,7 +1964,7 @@
   function syncAllStageVideosPlayback() {
     const spritesHost = document.getElementById('galSpritesHost');
     if (!spritesHost) return;
-    const pageHidden = Boolean(document.hidden);
+    const pageHidden = document.visibilityState === 'hidden' || Boolean(document.hidden);
     spritesHost.querySelectorAll('.gal-sprite-slot').forEach(slot => {
       const hidden = pageHidden || !stageActive || isSlotHiddenForVideo(slot);
       slot.querySelectorAll('video.gal-sprite-video:not(.is-incoming)').forEach(v => {
@@ -1904,7 +1982,16 @@
     if (!spritesHost) return;
     spritesHost.querySelectorAll('video.gal-sprite-video').forEach(disposeVideoEl);
   }
-  const onPageVisibilityChange = () => syncAllStageVideosPlayback();
+  // 唯一统一的切后台 / 锁屏省电监听（同时覆盖 Portal 全屏、本地浮层与内联三态）
+  const onPageVisibilityChange = () => {
+    const pageHidden = document.visibilityState === 'hidden' || Boolean(document.hidden);
+    if (pageHidden) {
+      WsTheaterAudio.suspend();
+    } else {
+      WsTheaterAudio.resume();
+    }
+    syncAllStageVideosPlayback();
+  };
   document.addEventListener('visibilitychange', onPageVisibilityChange);
   disposers.push(() => document.removeEventListener('visibilitychange', onPageVisibilityChange));
   function saveTheaterPrefs() {
@@ -1912,6 +1999,7 @@
       const st = getPrefStorage();
       if (st) st.setItem(THEATER_PREF_KEY, JSON.stringify(theaterPrefs));
     } catch (_) {}
+    broadcastCrossFloor('configSync', { prefs: true });
   }
 
   function getCacheApi() {
@@ -2006,7 +2094,21 @@
           blob = await readIdbBlob(url);
         }
         if (!blob) {
-          const net = await fetch(url, { mode: 'cors', credentials: 'omit' });
+          const hw = hostWindow();
+          const candidates = expandMirrorUrls(url, hw);
+          let net = null;
+          let hitUrl = url;
+          for (const cand of candidates) {
+            try {
+              const resp = await fetchWithTimeout(cand, { mode: 'cors', credentials: 'omit' }, 4500);
+              if (resp && resp.ok) {
+                net = resp;
+                hitUrl = cand;
+                rememberStickyMirror(hw, cand);
+                break;
+              }
+            } catch (_) {}
+          }
           if (!net || !net.ok) return '';
           if (cache) {
             try { await cache.put(url, net.clone()); } catch (_) {}
@@ -2015,6 +2117,7 @@
           if (!cache) {
             writeIdbBlob(url, blob).catch(() => {});
           }
+          void hitUrl;
         }
         if (!blob || !blob.size) return '';
         const bu = createHostBlobUrl(blob);
@@ -3523,6 +3626,7 @@
   function relayoutAllLive2D() {
     if (!stageActive) return;
     const stageEl = document.getElementById('galStage');
+    if (!stageEl) return;
     const w = stageEl.clientWidth || 1024;
     const h = stageEl.clientHeight || 576;
     if (pixiApp) pixiApp.renderer.resize(w, h);
@@ -3595,6 +3699,7 @@
     });
     const canvas = document.getElementById('galL2dCanvas');
     const stageEl = document.getElementById('galStage');
+    if (!stageEl) return;
     const drv3Enabled = theaterPrefs.drv3Mode !== false;
     if (stageEl) stageEl.classList.toggle('drv3-mode', drv3Enabled);
 
@@ -4304,19 +4409,24 @@
 
     const curStageState = computeStageStateAt(currentIdx);
     const lineTextFx = resolveDialogueTextFx(item, curStageState);
-    if (MODULES.dialogueBox !== false && document.getElementById('galTextContent')) {
-      startTypewriter(item.text, item.type === 'dialogue' ? item.speaker : '', lineTextFx);
-    } else {
-      typingDone = true;
-    }
-    emitEngineEvent('step', {
+    const stepPayload = {
       index: currentIdx,
       total: scriptLines.length,
       item,
       stageState: curStageState,
       backdrop: resolveStageBackdropMeta(currentIdx),
       textFx: lineTextFx
-    });
+    };
+    pluginRegistry.runBeforeStep(stepPayload);
+    if (MODULES.dialogueBox !== false && document.getElementById('galTextContent')) {
+      startTypewriter(item.text, item.type === 'dialogue' ? item.speaker : '', lineTextFx);
+    } else {
+      typingDone = true;
+    }
+    if (item && Array.isArray(item.pluginCues) && item.pluginCues.length) {
+      pluginRegistry.dispatchPluginCues(item.pluginCues, stepPayload, emitEngineEvent);
+    }
+    emitEngineEvent('step', stepPayload);
   }
 
   let localOverlayCleanup = null;
@@ -4672,7 +4782,14 @@
     startStageWithPreload(bootIdx, () => {
       setTimeout(() => { const _gs = document.getElementById('galStage'); if (_gs) _gs.focus(); }, 40);
     });
-    window.addEventListener('pagehide', () => { clearTimers(); clearPreloadPool(); WsTheaterAudio.stopAmbient(); destroyLive2DStage(); });
+    window.addEventListener('pagehide', () => {
+      clearTimers();
+      clearPreloadPool();
+      WsTheaterAudio.stopAmbient();
+      destroyLive2DStage();
+      disposers.forEach(fn => { try { fn(); } catch (_) {} });
+      disposers.length = 0;
+    });
     return;
   }
 
@@ -5131,6 +5248,29 @@
     launchGalgamePortal(Number(startIndex) || 0);
   };
 
+  function syncStageControlButtons() {
+    const btnSound = document.getElementById('btnSound');
+    if (btnSound) {
+      const mutedNow = WsTheaterAudio.isMuted();
+      btnSound.textContent = mutedNow ? '音效：关' : '音效：开';
+      btnSound.classList.toggle('active', !mutedNow);
+    }
+    const btnMediaMode = document.getElementById('btnMediaMode');
+    if (btnMediaMode) {
+      const staticNow = isStaticSpriteOnly();
+      btnMediaMode.textContent = staticNow ? '立绘：静态' : '立绘：动态';
+      btnMediaMode.classList.toggle('active', !staticNow);
+    }
+    const btnDrv3Mode = document.getElementById('btnDrv3Mode');
+    if (btnDrv3Mode) {
+      const drv3Now = theaterPrefs.drv3Mode !== false;
+      btnDrv3Mode.textContent = drv3Now ? '2.5D：开' : '2.5D：关';
+      btnDrv3Mode.classList.toggle('active', drv3Now);
+    }
+    const stageEl = document.getElementById('galStage');
+    if (stageEl) stageEl.classList.toggle('drv3-mode', theaterPrefs.drv3Mode !== false);
+  }
+
   let externalSyncRaf = 0;
   function onExternalConfigSync() {
     if (externalSyncRaf) return;
@@ -5138,8 +5278,14 @@
       externalSyncRaf = 0;
       userCfg = loadSharedConfig();
       theaterPrefs = loadTheaterPrefs();
+      WsTheaterAudio.syncMuted();
+      syncStageControlButtons();
+      if (isStaticSpriteOnly()) releaseAllStageVideos();
       clearPreloadPool();
       renderTheaterView();
+      if (stageActive) {
+        try { showLine(currentIdx); } catch (_) {}
+      }
       preloadSceneOutfits(0, { staticOnly: !shouldEagerPreloadTheater() });
     });
   }
@@ -5174,6 +5320,32 @@
         disposers.push(() => hw.removeEventListener(SYNC_EVENT, onExternalConfigSync));
       } catch (_) {}
     }
+
+    // 跨楼层/跨标签页 BroadcastChannel 实时同步（静音 / 动静模式 / 偏好 / 图床热更新）
+    try {
+      const BC = hw.BroadcastChannel || (typeof BroadcastChannel === 'function' ? BroadcastChannel : null);
+      if (BC) {
+        const ch = new BC('st-galgame:' + (ADAPTER.id || 'generic'));
+        ch.onmessage = function (ev) {
+          const msg = ev && ev.data;
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.type === 'manifestUpdated' && msg.payload && msg.payload.manifest) {
+            applyAssetManifest(msg.payload.manifest, {
+              manifestUrl: msg.payload.manifestUrl || '',
+              etag: msg.payload.etag || '',
+              persist: false,
+              broadcast: false,
+            });
+            return;
+          }
+          if (msg.type === 'configSync' || msg.type === 'manifestUpdated') {
+            onExternalConfigSync();
+          }
+        };
+        disposers.push(() => { try { ch.close(); } catch (_) {} });
+        window.__ST_GALGAME_BC__ = ch;
+      }
+    } catch (_) {}
   }
 
   window.addEventListener('pagehide', function () {
@@ -5228,106 +5400,20 @@
     return true;
   }
 
-  // ==================== 远程 JSON 图床清单热更新（assetManifestUrl） ====================
-  function expandManifestUrls(urlOrList) {
-    const rawList = Array.isArray(urlOrList) ? urlOrList : (urlOrList ? [urlOrList] : []);
-    const out = [];
-    const seen = new Set();
-    const pushUrl = (u) => {
-      const s = String(u || '').trim();
-      if (!s || seen.has(s)) return;
-      seen.add(s);
-      out.push(s);
-    };
-    const jsdHosts = ['testingcf.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'cdn.jsdelivr.net'];
-    for (const item of rawList) {
-      const s = String(item || '').trim();
-      if (!s) continue;
-      pushUrl(s);
-      const m = s.match(/^https:\/\/(?:testingcf|fastly|gcore|cdn)\.jsdelivr\.net(\/gh\/.+)$/i);
-      if (m) {
-        for (const h of jsdHosts) pushUrl('https://' + h + m[1]);
-      }
-    }
-    return out;
+  // ==================== 远程 JSON 图床清单热更新（ETag 增量 + 最快镜像 + 超时断路） ====================
+  function broadcastCrossFloor(type, payload) {
+    try {
+      if (window.__ST_GALGAME_BC__) window.__ST_GALGAME_BC__.postMessage({ type, payload });
+    } catch (_) {}
   }
 
   function applyAssetManifest(manifest, opts) {
     const o = opts || {};
-    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
-      return { ok: false, reason: 'invalid-manifest' };
-    }
-    const nextBase = String(manifest.assetBaseUrl || manifest.defaultAssetBaseUrl || '').trim().replace(/\/+$/, '');
-    const nextVer = String(manifest.mediaBindingVersion || manifest.version || '').trim();
-    const nextManifestUrl = typeof o.manifestUrl === 'string' ? o.manifestUrl.trim() : '';
-
-    if (nextBase) {
-      ADAPTER.defaultAssetBaseUrl = nextBase;
-      userCfg.assetBaseUrl = nextBase;
-    }
-    if (nextVer) {
-      ADAPTER.mediaBindingVersion = nextVer;
-      userCfg.mediaBindingVersion = nextVer;
-      userCfg.manifestVersion = nextVer;
-    }
-    if (nextManifestUrl) {
-      userCfg.assetManifestUrl = nextManifestUrl;
-    }
-    if (Array.isArray(manifest.backdrops)) {
-      ADAPTER.backdrops = JSON.parse(JSON.stringify(manifest.backdrops));
-    }
-    if (typeof manifest.defaultBackdropId === 'string' && manifest.defaultBackdropId.trim()) {
-      ADAPTER.defaultBackdropId = manifest.defaultBackdropId.trim();
-    }
-    if (typeof manifest.defaultBackdrop === 'string' && manifest.defaultBackdrop.trim()) {
-      ADAPTER.defaultBackdrop = manifest.defaultBackdrop.trim();
-    }
-    if (Array.isArray(manifest.autoOutfitRules)) {
-      ADAPTER.autoOutfitRules = JSON.parse(JSON.stringify(manifest.autoOutfitRules));
-    }
-    if (manifest.avatarColors && typeof manifest.avatarColors === 'object') {
-      ADAPTER.avatarColors = Object.assign({}, ADAPTER.avatarColors || {}, manifest.avatarColors);
-    }
-    if (manifest.circleTags && typeof manifest.circleTags === 'object') {
-      ADAPTER.circleTags = Object.assign({}, ADAPTER.circleTags || {}, manifest.circleTags);
-    }
-    if (Array.isArray(manifest.characterGroups)) {
-      ADAPTER.characterGroups = JSON.parse(JSON.stringify(manifest.characterGroups));
-    }
-    if (Array.isArray(manifest.outfitItems)) {
-      ADAPTER.outfitItems = JSON.parse(JSON.stringify(manifest.outfitItems));
-    }
-
-    const remoteChars = (manifest.characters && typeof manifest.characters === 'object')
-      ? manifest.characters
-      : ((manifest.presetCharacters && typeof manifest.presetCharacters === 'object') ? manifest.presetCharacters : null);
-    if (remoteChars) {
-      ADAPTER.presetCharacters = ADAPTER.presetCharacters || {};
-      userCfg.characters = userCfg.characters || {};
-      const mediaFields = ['avatar', 'sprite', 'dynamicVideo', 'live2dUrl', 'l2dModelUrl', 'emotionAvatars', 'emotionSprites', 'emotionVideos', 'outfits', 'defaultOutfitOnly', 'color', 'mediaBindingVersion'];
-      const defaultOnlyFields = ['heightCm', 'scale', 'spriteScale', 'videoScale', 'offsetX', 'offsetY'];
-      for (const [name, incoming] of Object.entries(remoteChars)) {
-        if (!incoming || typeof incoming !== 'object') continue;
-        const cloned = JSON.parse(JSON.stringify(incoming));
-        ADAPTER.presetCharacters[name] = Object.assign({}, ADAPTER.presetCharacters[name] || {}, cloned);
-        const cur = userCfg.characters[name] || {};
-        for (const f of mediaFields) {
-          if (Object.prototype.hasOwnProperty.call(cloned, f)) {
-            cur[f] = JSON.parse(JSON.stringify(cloned[f]));
-          }
-        }
-        for (const f of defaultOnlyFields) {
-          if (cur[f] === undefined && Object.prototype.hasOwnProperty.call(cloned, f)) {
-            cur[f] = cloned[f];
-          }
-        }
-        if (nextVer) cur.mediaBindingVersion = nextVer;
-        userCfg.characters[name] = cur;
-      }
-    }
+    const merged = mergeManifestIntoState(ADAPTER, userCfg, manifest, o);
+    if (!merged.ok) return merged;
 
     if (o.persist !== false) {
-      saveSharedConfig(userCfg);
+      saveSharedConfig(userCfg, { broadcast: false });
     }
     if (MODULES.autoMount !== false && MODULES.dialogueStream !== false) {
       try {
@@ -5337,60 +5423,60 @@
     if (stageActive) {
       try { showLine(currentIdx); } catch (_) {}
     }
-    const payload = {
-      ok: true,
-      version: nextVer,
-      assetBaseUrl: userCfg.assetBaseUrl || '',
-      manifestUrl: nextManifestUrl || userCfg.assetManifestUrl || (Array.isArray(ADAPTER.assetManifestUrl) ? ADAPTER.assetManifestUrl[0] : (ADAPTER.assetManifestUrl || '')),
-      manifest
-    };
-    emitEngineEvent('manifestUpdated', payload);
+    emitEngineEvent('manifestUpdated', merged);
     emitEngineEvent('configSync', userCfg);
-    return payload;
+    if (o.broadcast !== false) {
+      broadcastCrossFloor('manifestUpdated', {
+        version: merged.version,
+        etag: merged.etag,
+        manifestUrl: merged.manifestUrl,
+        manifest: merged.manifest,
+      });
+    }
+    return merged;
   }
 
   async function syncAssetManifest(urlOverride, opts) {
     const o = opts || {};
+    const prevUrl = String(userCfg.assetManifestUrl || (Array.isArray(ADAPTER.assetManifestUrl) ? ADAPTER.assetManifestUrl[0] : ADAPTER.assetManifestUrl) || '').trim();
     const rawTarget = urlOverride !== undefined ? urlOverride : (userCfg.assetManifestUrl || ADAPTER.assetManifestUrl);
-    const urls = expandManifestUrls(rawTarget);
-    if (!urls.length) return { ok: false, reason: 'no-manifest-url' };
-    if (typeof fetch !== 'function') return { ok: false, reason: 'no-fetch' };
-    const primaryUrl = urls[0];
-    let lastReason = 'fetch-failed';
-    for (const cand of urls) {
-      try {
-        let reqUrl = cand;
-        if (o.noCache !== false && /^https?:\/\//i.test(cand)) {
-          reqUrl = cand + (cand.includes('?') ? '&' : '?') + '_st_m=' + Date.now();
-        }
-        const res = await fetch(reqUrl, { cache: 'no-store' });
-        if (!res || !res.ok) {
-          lastReason = 'http-' + (res ? res.status : 0);
-          continue;
-        }
-        const data = await res.json();
-        const applied = applyAssetManifest(data, {
-          manifestUrl: primaryUrl,
-          persist: o.persist !== false
-        });
-        if (applied.ok) {
-          return Object.assign({ sourceUrl: cand }, applied);
-        }
-        lastReason = applied.reason || 'invalid-manifest';
-      } catch (err) {
-        lastReason = String((err && err.message) || err || 'network-error');
-      }
+    const nextPrimary = String(Array.isArray(rawTarget) ? rawTarget[0] : (rawTarget || '')).trim();
+    const sameManifestUrl = Boolean(prevUrl && nextPrimary && prevUrl === nextPrimary);
+    const res = await fetchRemoteManifest({
+      rawTarget,
+      hw: hostWindow(),
+      savedEtag: sameManifestUrl ? (userCfg.manifestEtag || '') : '',
+      force: Boolean(o.force),
+      noCache: o.noCache,
+      timeoutMs: o.timeoutMs,
+    });
+    if (!res.ok) return res;
+    if (res.notModified) {
+      return {
+        ok: true,
+        notModified: true,
+        sourceUrl: res.sourceUrl,
+        version: userCfg.manifestVersion || userCfg.mediaBindingVersion || '',
+        etag: res.etag || userCfg.manifestEtag || '',
+        assetBaseUrl: userCfg.assetBaseUrl || '',
+      };
     }
-    return { ok: false, reason: lastReason };
+    const applied = applyAssetManifest(res.manifest, {
+      manifestUrl: res.primaryUrl,
+      etag: res.etag,
+      persist: o.persist !== false,
+    });
+    return applied.ok ? Object.assign({ sourceUrl: res.sourceUrl, notModified: false }, applied) : applied;
   }
 
   const publicApi = {
-    version: '1.2.0',
+    version: '1.3.0',
     adapterId: ADAPTER.id || 'generic',
     modules: MODULES,
     parser: {
       parseScript: parseTheaterData,
       parseCueLine: parseStandaloneCueLine,
+      parsePluginCueLine: pluginRegistry.parsePluginCueLine,
       parseTransforms: parseTransformTokens,
       computeStateAt: computeStageStateAt,
       resolveEmoKey,
@@ -5398,7 +5484,7 @@
     },
     assets: {
       getAssetBase: getActiveAssetBase,
-      resolveUrl: resolveAssetUrl,
+      resolveUrl: (u) => rewriteUrlHostIfSticky(resolveAssetUrl(u), hostWindow()),
       getCharAsset: (name, emotion, opts) => getCharAsset(name, emotion, opts),
       getCharPreset,
       resolveBackdrop: (lineIdx) => resolveStageBackdropMeta(lineIdx),
@@ -5408,6 +5494,12 @@
       getManifestUrl: () => String(userCfg.assetManifestUrl || (Array.isArray(ADAPTER.assetManifestUrl) ? ADAPTER.assetManifestUrl[0] : ADAPTER.assetManifestUrl) || '').trim(),
       applyManifest: (manifest, opts) => applyAssetManifest(manifest, opts),
       syncManifest: (url, opts) => syncAssetManifest(url, opts)
+    },
+    plugins: {
+      registerCueHandler: pluginRegistry.registerCueHandler,
+      unregisterCueHandler: pluginRegistry.unregisterCueHandler,
+      listCueHandlers: pluginRegistry.listCueHandlers,
+      useBeforeStep: pluginRegistry.useBeforeStep
     },
     audio: {
       playTypeTick: (sp) => WsTheaterAudio.playTypeTick(sp),
@@ -5522,47 +5614,103 @@
       const wb = document.getElementById('wandSettingsQuickBtn');
       if (wb) wb.style.display = 'none';
     }
-    try { preloadSceneOutfits(0, { staticOnly: !shouldEagerPreloadTheater() }); } catch (_) {}
+    // IntersectionObserver 懒预加载：仅可见楼层才预热立绘资源，避免几十楼历史消息同时抢带宽
+    try {
+      const shellEl = document.getElementById('theaterShell');
+      const runPreload = () => {
+        try { preloadSceneOutfits(0, { staticOnly: !shouldEagerPreloadTheater() }); } catch (_) {}
+      };
+      if (!isPortalMode && shellEl && typeof IntersectionObserver === 'function') {
+        const io = new IntersectionObserver(function (entries) {
+          if (entries && entries.some(e => e.isIntersecting)) {
+            io.disconnect();
+            runPreload();
+          }
+        }, { rootMargin: '240px' });
+        io.observe(shellEl);
+        disposers.push(() => { try { io.disconnect(); } catch (_) {} });
+      } else {
+        runPreload();
+      }
+    } catch (_) {}
     try { initSyncBindings(); } catch (_) {}
     if (ADAPTER.autoSyncManifest !== false && (userCfg.assetManifestUrl || ADAPTER.assetManifestUrl)) {
       try { syncAssetManifest(undefined, { silent: true }).catch(() => {}); } catch (_) {}
     }
   }
 
-  // 预览工作台 file:// 跨源换肤桥接（仅在 iframe 内且命中白名单内置主题名时生效，零任意 URL 注入风险）
+  // 预览工作台 file:// & Studio 跨源桥接（严格白名单校验：主题名 / CSS Token 变量 / 清单验货）
   if (typeof window.addEventListener === 'function' && window.parent && window.parent !== window) {
     const WB_ALLOWED_THEMES = { default: 1, cyberpunk: 1, washi: 1, 'retro-rpg': 1, cinema: 1, 'frosted-glass': 1 };
     window.addEventListener('message', function (ev) {
       const data = ev && ev.data;
-      if (!data || data.type !== 'st-galgame-wb-theme') return;
-      const theme = String(data.theme || 'default');
-      if (!WB_ALLOWED_THEMES[theme]) return;
-      try {
-        let linkEl = document.getElementById('wb-theme-link');
-        if (theme === 'default') {
-          if (linkEl) linkEl.remove();
-        } else {
-          const expectedSuffix = '/themes/' + theme + '.css';
-          const safeCdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/themes/' + theme + '.css';
-          const rawUrl = String(data.themeUrl || '');
-          const isSafeUrl = /^(?:file:|https?:)\/\//i.test(rawUrl) && rawUrl.endsWith(expectedSuffix);
-          if (!linkEl) {
-            linkEl = document.createElement('link');
-            linkEl.id = 'wb-theme-link';
-            linkEl.rel = 'stylesheet';
-            linkEl.onerror = function () {
-              if (linkEl.dataset.cdnTried !== '1') {
-                linkEl.dataset.cdnTried = '1';
-                linkEl.href = safeCdn;
-              }
-            };
-            if (document.head) document.head.appendChild(linkEl);
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'st-galgame-wb-theme') {
+        const theme = String(data.theme || 'default');
+        if (!WB_ALLOWED_THEMES[theme]) return;
+        try {
+          let linkEl = document.getElementById('wb-theme-link');
+          if (theme === 'default') {
+            if (linkEl) linkEl.remove();
+          } else {
+            const expectedSuffix = '/themes/' + theme + '.css';
+            const safeCdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/themes/' + theme + '.css';
+            const rawUrl = String(data.themeUrl || '');
+            const isSafeUrl = /^(?:file:|https?:)\/\//i.test(rawUrl) && rawUrl.endsWith(expectedSuffix);
+            if (!linkEl) {
+              linkEl = document.createElement('link');
+              linkEl.id = 'wb-theme-link';
+              linkEl.rel = 'stylesheet';
+              linkEl.onerror = function () {
+                if (linkEl.dataset.cdnTried !== '1') {
+                  linkEl.dataset.cdnTried = '1';
+                  linkEl.href = safeCdn;
+                }
+              };
+              if (document.head) document.head.appendChild(linkEl);
+            }
+            linkEl.dataset.cdnTried = '0';
+            linkEl.href = isSafeUrl ? rawUrl : safeCdn;
           }
-          linkEl.dataset.cdnTried = '0';
-          linkEl.href = isSafeUrl ? rawUrl : safeCdn;
-        }
-        if (document.body) document.body.classList.toggle('is-night-phase', Boolean(data.nightMode));
-      } catch (_) {}
+          if (document.body) document.body.classList.toggle('is-night-phase', Boolean(data.nightMode));
+        } catch (_) {}
+        return;
+      }
+      if (data.type === 'st-galgame-wb-tokens' && data.tokens && typeof data.tokens === 'object') {
+        try {
+          const rs = document.documentElement && document.documentElement.style;
+          if (!rs) return;
+          for (const [k, v] of Object.entries(data.tokens)) {
+            if (!/^--st-[a-z0-9-]+$/i.test(k)) continue;
+            if (v === '' || v == null) rs.removeProperty(k);
+            else rs.setProperty(k, String(v).slice(0, 160));
+          }
+        } catch (_) {}
+        return;
+      }
+      if (data.type === 'st-galgame-wb-manifest') {
+        (async function () {
+          let res;
+          if (data.manifest && typeof data.manifest === 'object') {
+            res = applyAssetManifest(data.manifest, { persist: false });
+          } else if (typeof data.url === 'string' && /^https?:\/\//i.test(data.url.trim())) {
+            res = await syncAssetManifest(data.url.trim(), { persist: false, force: true });
+          } else {
+            res = { ok: false, reason: 'invalid-manifest-input' };
+          }
+          try {
+            window.parent.postMessage({
+              type: 'st-galgame-wb-manifest-result',
+              ok: Boolean(res && res.ok),
+              reason: (res && res.reason) || '',
+              version: (res && res.version) || '',
+              assetBaseUrl: (res && res.assetBaseUrl) || '',
+              charCount: Object.keys(ADAPTER.presetCharacters || {}).length,
+              backdropCount: (ADAPTER.backdrops || []).length,
+            }, '*');
+          } catch (_) {}
+        })();
+      }
     });
     try { window.parent.postMessage({ type: 'st-galgame-wb-ready' }, '*'); } catch (_) {}
   }

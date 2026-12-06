@@ -1,16 +1,34 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import esbuild from 'esbuild';
+import { assertScriptGuardrails } from './build-shell.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 
 for (const name of ['engine-core.js', 'wand-settings.js']) {
-  const code = fs.readFileSync(path.join(root, 'src', name), 'utf8').replace(/\r\n/g, '\n');
-  new vm.Script(code, { filename: name });
+  const entryPath = path.join(root, 'src', name);
+  const srcBytes = fs.statSync(entryPath).size;
+  const result = await esbuild.build({
+    entryPoints: [entryPath],
+    bundle: true,
+    // 保留变量名避免 esbuild 将局部标识符压成 `$` 与 `&&` 拼出 `$&`（会触发 SillyTavern 正则替换占位符！）
+    minifyWhitespace: true,
+    minifySyntax: true,
+    minifyIdentifiers: false,
+    format: 'iife',
+    target: ['es2020'],
+    charset: 'utf8',
+    legalComments: 'none',
+    write: false,
+  });
+  const code = result.outputFiles[0].text.replace(/\r\n/g, '\n');
+  assertScriptGuardrails(code, name);
   fs.writeFileSync(path.join(root, 'dist', name), code, 'utf8');
-  console.log(`Synced dist/${name} (${Buffer.byteLength(code, 'utf8').toLocaleString()} B)`);
+  const outBytes = Buffer.byteLength(code, 'utf8');
+  const savedPct = Math.round((1 - outBytes / Math.max(1, srcBytes)) * 100);
+  console.log(`Bundled & minified dist/${name}: ${srcBytes.toLocaleString()} B -> ${outBytes.toLocaleString()} B (-${savedPct}%)`);
 }
 
 for (const [srcRel, dstName] of [

@@ -2,6 +2,26 @@
 
 All notable changes to `st-galgame-engine` are documented in this file.
 
+## [1.3.0] - 2026-12-07
+
+### Added
+- **Shared ESM Architecture & `esbuild` Minified Build (`0` runtime deps)**: extracted shared CDN/mirror/manifest modules (`src/shared/cdn.js`, `src/shared/manifest.js`) and plugin registry (`src/core/plugins.js`), eliminating code duplication between `engine-core.js` and `wand-settings.js` while shrinking `dist/engine-core.js` from 241 KB to ~175 KB (-27%, with readable identifiers and all 5 SillyTavern guardrails enforced on every build).
+- **Network Resilience (Timeout Circuit-Breaker + Sticky Fastest Mirror + ETag `304` SWR)**:
+  - All remote `fetch` calls use a 4.5s `AbortController` timeout circuit-breaker so hung mirrors fail over fast.
+  - Session-level Sticky Fastest Mirror remembers the first working jsDelivr node on `hostWindow` and routes subsequent assets there first.
+  - `assets-manifest.json` hot-updates send `If-None-Match` and short-circuit on `304 Not Modified`.
+- **Multi-Floor Power & Sync Governance**:
+  - `IntersectionObserver` lazy-preloading on `#theaterShell` prevents 50+ historical floors from competing for bandwidth.
+  - `visibilitychange` listener automatically pauses stage `<video>` elements and suspends WebAudio `AudioContext` when backgrounded on mobile.
+  - `BroadcastChannel` synchronizes settings & hot-updated manifests across same-origin floors/tabs.
+- **True Shadow DOM Isolation for `wand-settings.js`**: settings/wardrobe modal now mounts inside an open ShadowRoot (`:host { all: initial; }`) so host SillyTavern CSS themes cannot break modal layout.
+- **JSON Schema + TypeScript Typings + `cli doctor`**:
+  - Added `schemas/assets-manifest.schema.json` (linked via `$schema` for VS Code / Cursor autocomplete & typo checking).
+  - Added `types/index.d.ts` (declared in `package.json` `"types"`).
+  - Added `st-galgame-engine doctor <manifest.json|dir> [--online]` for offline schema/typo/guardrail validation and online HTTP 200 / CORS / file-size probing.
+- **Interactive Theme & Manifest Studio Workbench**: collapsible right-hand Studio drawer in `dist/preview-workbench.html` with live `:root` Token Color/Radius/Blur customizer + 1-click CSS export AND live remote/pasted `assets-manifest.json` tester (works over both `https://` and `file://`).
+- **Plugin & Custom Cue Extension Hooks (`STGalgameEngine.plugins`)**: added `registerCueHandler(tag, fn)`, `unregisterCueHandler`, `listCueHandlers`, and `useBeforeStep(fn)`, with native parser support for `[BGM: ...]`, `[CG: ...]`, `[VOICE: ...]`, `[SFX: ...]`, `[FX: ...]` and custom registered `[TAG: ...]` directives.
+
 ## [1.2.0] - 2026-12-07
 
 ### Added

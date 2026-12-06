@@ -311,7 +311,7 @@
     sfxBtn.onclick = () => { engine.audio.toggleMute('harbor_film', false); syncSfx(); };
   }
 
-  const cdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/engine-core.js';
+  const cdn = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/engine-core.js';
   const s = document.createElement('script');
   s.src = /[?&]cdn=1/.test(location.search) ? cdn : '../../dist/engine-core.js';
   s.onload = boot;

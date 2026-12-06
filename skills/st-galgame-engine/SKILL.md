@@ -3,7 +3,7 @@ name: st-galgame-engine
 description: >-
   Integrate, restyle, preview, build, or troubleshoot the modular frontend/backend-separated
   SillyTavern & Web Galgame / 2.5D DRV3 / Live2D / 10-expression diff runtime engine
-  (Nuroverm/st-galgame-engine@v1.2.0). Use whenever a user wants to add a Galgame stage,
+  (Nuroverm/st-galgame-engine@v1.3.0). Use whenever a user wants to add a Galgame stage,
   connect image hosts with editable online hot-updatable assets-manifest.json, choose from
   the 6 built-in ready-to-use themes (default, cyberpunk, washi, retro-rpg, cinema,
   frosted-glass) or rapidly restyle them with live desktop/mobile preview, build inline
@@ -14,7 +14,7 @@ description: >-
 
 # `st-galgame-engine` Universal Integration & Rapid Restyling Skill
 
-Use this skill to integrate or restyle the open-source runtime engine **`Nuroverm/st-galgame-engine`** (recommended immutable tag: **`v1.2.0`**) for any SillyTavern rolecard or standalone Web frontend.
+Use this skill to integrate or restyle the open-source runtime engine **`Nuroverm/st-galgame-engine`** (recommended immutable tag: **`v1.3.0`**) for any SillyTavern rolecard or standalone Web frontend.
 
 Core architecture rule: **3-tier separation — never copy or fork `engine-core.js` / `wand-settings.js` into card projects, and keep image-host URLs/asset catalogs editable in an external `assets-manifest.json` (`assetManifestUrl`) for zero-reimport online hot updates.** Keep runtime logic on the shared CDN engine; start from one of the **6 built-in ready-to-use native themes** (`default`, `cyberpunk`, `washi`, `retro-rpg`, `cinema`, `frosted-glass` in `dist/themes/*.css`), use it directly via `--theme <name>`, OR rapidly fine-tune its CSS tokens (`ZONE A`) with live verification in **`preview.html`**.
 
@@ -33,7 +33,7 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
 | **Pure Headless Library (Parser / Assets / Cache / Audio)** | `dist/engine-core.js` only | `{ autoMount: false }` | **Zero DOM required**; call `STGalgameEngine.parser`, `.assets`, `.audio`, `.prefs` |
 
 ### Production CDN URLs (Pin an Immutable Tag — Never `@main`)
-- Primary host: `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.2.0/dist/`
+- Primary host: `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.3.0/dist/`
   - Runtime: `engine-core.js`, `wand-settings.js`
   - Shell & Workbench: `default-shell.html`, `preview-workbench.html`
   - 6 Standalone Drop-In Themes (each bundles `ZONE B` mobile safety): `themes/default.css` (alias `default-theme.css`), `themes/cyberpunk.css`, `themes/washi.css`, `themes/retro-rpg.css`, `themes/cinema.css`, `themes/frosted-glass.css`
@@ -60,8 +60,10 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
    - Edit ONLY `ZONE A` (`:root` tokens: fonts, colors, border-radius, blur, `--st-bg-filter`, `--st-sprite-shadow`) and visual accents; OR turn off `dialogueBox: false` for a completely custom HUD.
    - **Never break `ZONE B`** (engine layout + mobile anti-head-clipping + single-row scroll toolbar).
    - Open `preview.html` in a browser to inspect Desktop, Mobile Portrait (`390×844`), Mobile Landscape (`667×375`), and Day/Night phase BEFORE shipping.
-4. **Run pre-publish Asset QC** (when managing sprite/WebM asset repos):
+4. **Run pre-publish `doctor` + Asset QC**:
+   - Run `node bin/st-galgame-engine.mjs doctor ./my-frontend --online` to validate `assets-manifest.json` against the JSON Schema, catch typos or `@main` cache traps, verify `adapter.js` guardrails, and probe remote HTTP 200 & CORS headers.
    - Run `python scripts/audit-assets.py /path/to/assets --emit-metrics metrics.json` ([audit-assets.py](./scripts/audit-assets.py)) to catch un-cutout RGB PNGs, headshot-cropped WebMs, or missing `alpha_mode=1`.
+   - Open `preview.html` (or `https://nuroverm.github.io/st-galgame-engine/dist/preview-workbench.html`) and toggle **「✨ 调色 / 验货」** to tune tokens live or inject your `assets-manifest.json` across Desktop / `390×844` / `667×375`.
 5. **Compile & Gate for SillyTavern**:
    - Use `node bin/st-galgame-engine.mjs build --adapter ./adapter.js --theme washi --out ./dist/shell.html --regex-json ./dist/regex.json --preview-out ./dist/preview.html` (omit `--html`/`--css` to ship any of the 6 built-in themes directly via `--theme`, or pass your restyled `skin.html`/`skin.css`).
    - Follow [sillytavern-regex-guide.md](./references/sillytavern-regex-guide.md) and add `<Theater>` rules from [worldbook-theater-rules.md](./references/worldbook-theater-rules.md).
@@ -72,7 +74,8 @@ Set `window.__ST_GALGAME_CONFIG__.modules` (before loading engine scripts) to en
 
 - **`window.STGalgameEngine`** (`dist/engine-core.js`):
   - `parser`: `parseScript(raw)` / `parseCueLine(line)` / `parseTransforms(tokens)` / `computeStateAt(idx)` / `resolveEmoKey(emo)` / `resolveEmoEntry(emo)`
-  - `assets`: `getAssetBase()` / `resolveUrl(u)` / `getCharAsset(name, emo, { outfit })` / `getCharPreset(name)` / `resolveBackdrop(idx)` / `ensureLocal(url)` / `preloadScene(idx, opts)` / `clearCache()` / `getManifestUrl()` / `applyManifest(obj)` / `syncManifest(url)`
+  - `assets`: `getAssetBase()` / `resolveUrl(u)` / `getCharAsset(name, emo, { outfit })` / `getCharPreset(name)` / `resolveBackdrop(idx)` / `ensureLocal(url)` / `preloadScene(idx, opts)` / `clearCache()` / `getManifestUrl()` / `applyManifest(obj)` / `syncManifest(url)` (with 4.5s timeout, sticky fastest mirror, and `ETag` `304` SWR)
+  - `plugins`: `registerCueHandler(tag, fn)` / `unregisterCueHandler(tag, fn)` / `listCueHandlers()` / `useBeforeStep(fn)` (supports `[BGM: ...]`, `[CG: ...]`, `[VOICE: ...]`, `[SFX: ...]`, `[FX: ...]`, and custom `[TAG: ...]`)
   - `audio`: `playTypeTick(speaker)` / `playPaperSnap('popup'|'popdown'|'flip'|'cutin')` / `playCameraSfx(k)` / `playCameraPan()` / `startAmbient(bgId, isRain)` / `stopAmbient()` / `toggleMute()` / `isMuted()`
   - `prefs`: `get()` / `set(patch)` / `getMediaMode()` / `setMediaMode('dynamic'|'static')` / `getDrv3Mode()` / `setDrv3Mode(bool)` / `getConfig()` / `saveConfig(cfg)`
   - `stage`: `loadScript(raw, opts)` / `mountInto(el, opts)` / `open(idx)` / `close()` / `showLine(idx)` / `next()` / `prev()` / `setDialogueBoxVisible(bool)` / `getState()`
