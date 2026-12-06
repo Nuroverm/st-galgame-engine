@@ -11,7 +11,7 @@
 | 模块 | 能力 | 可独立拆用？ |
 |---|---|---|
 | **脚本解析器 (`parser`)** | 解析 `{角色(表情\|位置\|动作)}台词`、`[L2D: 角色\|换装=xx\|动作]`、多 `<Theater>` 精准去串台匹配、逐句舞台状态快照计算 | ✅ 纯 Headless 零 DOM 可用 |
-| **资产与三级缓存 (`assets`)** | 4 线 CDN/图床解析、10 套表情差分映射、动静立绘回退、`CacheStorage → IndexedDB → Memory` 三级本地持久化缓存 | ✅ 纯 Headless 零 DOM 可用 |
+| **资产与三级缓存 (`assets`)** | 4 线 CDN/图床解析、10 套表情差分映射、动静立绘回退、`CacheStorage → IndexedDB → Memory` 三级本地持久化缓存、**同仓库旧 Commit 缓存自动升级 + `mediaBindingVersion` 防旧缓存劫持** | ✅ 纯 Headless 零 DOM 可用 |
 | **WebAudio 音效与环境音 (`audio`)** | 零外部音频文件依赖的合成打字音效、弹丸 V3 纸片切换音效、镜头推进音效、雨声/虫鸣/海浪环境白噪音 | ✅ 纯 Headless 零 DOM 可用 |
 | **楼层小剧场 (`dialogueStream`)** | 楼层内气泡/头像/情绪徽章/舞台调度流、头像放大镜、昼夜模式响应 | ✅ 开关关闭后完全不依赖 `#dialogueStream` |
 | **全屏 2.5D / Live2D 演出舞台 (`stage`)** | 弹丸论破 V3 2.5D 纸片演出（`drv3Mode`）、动态 WebM 微呼吸 ↔ 纯静态 PNG 一键切换（`mediaMode`）、Live2D（PixiJS）状态机、Portal 穿透宿主大屏（CDN 0ms 缓存复用）、移动端竖屏/矮横屏适配 | ✅ 可隐藏内置对话框，只留背景+立绘舞台 |
@@ -21,13 +21,13 @@
 
 ## 快速引入（固定版本 CDN，4 线容灾）
 
-生产环境请始终锁定不可变 Tag（如 `@v1.0.2`），避免上游升级影响旧卡：
+生产环境请始终锁定不可变 Tag（如 `@v1.0.3`），避免上游升级影响旧卡：
 
-- **引擎主内核**（~229 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.2/dist/engine-core.js`
+- **引擎主内核**（~230 KB）：
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.3/dist/engine-core.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
-- **独立差分鉴赏 & 换装设置插件**（~47 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.2/dist/wand-settings.js`
+- **独立差分鉴赏 & 换装设置插件**（~48 KB）：
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.3/dist/wand-settings.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
 
 > 💡 **只需其中一部分？**

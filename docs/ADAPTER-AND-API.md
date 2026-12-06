@@ -59,9 +59,11 @@ window.__THEATER_ADAPTER__ = {
 
   // === 舞台构图与角色规则 ===
   scaleVersion: 'height-strict-v2',        // 身高比例基准版本号（变更后自动刷新用户旧缓存中的缩放系数）
+  mediaBindingVersion: 'my-card-assets-v2',// 媒体绑定版本号（v1.0.3+）：设置后自动用新卡预设刷新旧 localStorage 里的立绘/头像/换装路径，防旧缓存劫持
   protagonistAlwaysOnStage: false,         // 主角是否常驻舞台
   protagonistName: '主角',                 // 主角标准名（用于别名归一）
-  // 注：按身高比例缩放立绘与默认隐藏未登场角色均为引擎内置默认行为。
+  // 注：1）按身高比例缩放立绘与默认隐藏未登场角色均为引擎内置默认行为；
+  //     2）v1.0.3+ 内置「同 GitHub 仓库旧 commit/tag 缓存自动升级」：若旧 localStorage 保存的 assetBaseUrl 与当前卡指向同一个图床仓库但 SHA 过期，自动升级到新版 defaultAssetBaseUrl。
 
   // === 场景自动换装规则（纯配置驱动，同时支持 keywords 关键词数组 与 pattern/midPattern 正则）===
   autoOutfitRules: [
@@ -166,7 +168,7 @@ window.__THEATER_ADAPTER__ = {
 加载 `dist/engine-core.js` 后自动暴露 `window.STGalgameEngine`。
 
 ### 3.1 基础信息
-- `STGalgameEngine.version` → `'1.0.2'`
+- `STGalgameEngine.version` → `'1.0.3'`
 - `STGalgameEngine.adapterId` → 当前 `ADAPTER.id`
 - `STGalgameEngine.modules` → 生效后的模块开关对象
 
@@ -232,7 +234,7 @@ window.__THEATER_ADAPTER__ = {
 
 `dist/wand-settings.js` **零依赖 `engine-core.js`**，可以单独加载，暴露 `window.STGalgameWand`：
 
-- `STGalgameWand.version` → `'1.0.2'`
+- `STGalgameWand.version` → `'1.0.3'`
 - `STGalgameWand.open(opts)` → 打开差分鉴赏 & 换装设置弹窗（基于 `#st-theater-wand-settings-host` 作用域样式隔离，不会污染你页面 CSS）。
 - `STGalgameWand.close()` → 关闭弹窗。
 - `STGalgameWand.mount()` → 手动挂载魔杖菜单入口与快捷按钮（当 `modules.autoMount === false` 时可按需手动调用）。
@@ -253,12 +255,18 @@ window.__THEATER_ADAPTER__ = {
 | **仅舞台立绘、不要小剧场、不要对话框**（`dialogueStream: false, dialogueBox: false`） | `#galStage`（内含 `.gal-bg` 与 `#galSpritesHost`；如需 Live2D 再加 `#galL2dCanvas`） | `#theaterShell`、`#dialogueStream`、`#galDialogueDock`、`#galNameplate`、`#galTextContent`、`#stageLogModal`、所有内置按钮均可删除 |
 | **完整楼层小剧场 + 全屏舞台** | `#wsTheaterRaw`、`#theaterShell`、`#dialogueStream`、`#playToggleBtn`、`#wandSettingsQuickBtn`、`#galStage`（含完整对话舱与按钮） | 可参考 `docs/examples/01-full-theater-and-stage.html` |
 
-> **自绘舞台 CSS 必配最小规则**：引擎通过给每个角色生成的 `.gal-sprite-slot` 下发内联 `left`、`transform`、`zIndex` 以及 `.is-speaking` / `.is-dim` 类来控制多角色站位与发言高亮，因此自定义皮肤中务必保留：
+> **自绘舞台 CSS 必配最小规则（含手机横竖屏防切头）**：引擎通过给每个角色生成的 `.gal-sprite-slot` 下发内联 `left`、`transform`、`zIndex` 以及 `.is-speaking` / `.is-dim` 类来控制多角色站位与发言高亮，因此自定义皮肤中务必保留：
 > ```css
 > .gal-sprites-host { position: relative; width: 100%; height: 100%; }
 > .gal-sprite-slot { position: absolute; bottom: 0; height: 84%; transform-origin: center bottom; transition: left .4s ease, transform .4s ease, filter .3s ease; }
 > .gal-sprite-slot.is-dim { filter: brightness(.72) saturate(.88); }
 > .gal-sprite-card { position: relative; width: 100%; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+> /* 手机竖屏与矮横屏叠加时务必复位 top:auto; bottom:0 防止高个子角色被顶出上沿切头 */
+> @media (max-width: 768px) { .gal-actors-layer { top: auto; bottom: 16dvh; height: 78dvh; } }
+> @media (max-height: 500px) and (orientation: landscape) {
+>   .gal-actors-layer { top: auto; bottom: 0; height: 94%; }
+>   .gal-sprite-slot { bottom: 0; height: 84%; }
+> }
 > ```
 
 ---
@@ -273,7 +281,7 @@ import { buildShellRegexHtml, buildShellHtmlDoc } from '../st-galgame-engine/src
 const regex5Html = await buildShellRegexHtml({
   mode: 'cdn',                                   // 默认 'cdn' 瘦壳；传 'inline' 生成离线单文件兜底版
   engineRepo: 'Nuroverm/st-galgame-engine',
-  engineRef: 'v1.0.2',                           // 锁定不可变 Tag
+  engineRef: 'v1.0.3',                           // 锁定不可变 Tag
   adapterPath: './frontend/my-adapter.js',
   cssPath: './frontend/my-skin.css',
   htmlPath: './frontend/my-skin.html',
