@@ -52,8 +52,10 @@ function createHeadlessSandbox(adapter, modules) {
 }
 
 test('1. 零单卡硬编码 & 4道编译护栏校验', () => {
-  assert.ok(!/warashimori|童守|御神|六位岛神|十位青年/i.test(coreCode), 'engine-core.js 含单卡硬编码');
-  assert.ok(!/warashimori|童守|御神|六位岛神|十位青年/i.test(wandCode), 'wand-settings.js 含单卡硬编码');
+  assert.ok(!/warashimori|童守|御神|六位岛神|十位青年|wushu-boy|portraits_shiba|tsj-float-toggle/i.test(coreCode), 'engine-core.js 含单卡硬编码');
+  assert.ok(!/warashimori|童守|御神|六位岛神|十位青年|wushu-boy|portraits_shiba|tsj-float-toggle/i.test(wandCode), 'wand-settings.js 含单卡硬编码');
+  assert.ok(!/ws_theater_sound_muted_v1/.test(coreCode), 'engine-core.js 不得硬编码旧 soundKey');
+  assert.ok(!/ws-theater-assets-v1|ws-theater-assets-idb-v1/.test(wandCode), 'wand-settings.js 不得硬编码旧缓存库名');
   assertScriptGuardrails(coreCode, 'engine-core.js');
   assertScriptGuardrails(wandCode, 'wand-settings.js');
 });
@@ -67,15 +69,18 @@ test('2. 全功能保留核验（弹丸V3 / 动静切换 / 差分预览 / 公开
   }
 });
 
-test('3. 纯 Headless 模式实测（无需小剧场、无需对话框、零DOM直接调解析与资产接口）', () => {
+test('3. 纯 Headless 模式实测（无需小剧场、无需对话框、零DOM直接调解析/自动换装/音频隔离/Live2D接口）', () => {
   const adapter = {
     id: 'demo-rpg',
+    soundKey: 'demo_rpg_sound_muted_v1',
     defaultAssetBaseUrl: 'https://cdn.example.test/assets',
+    backdrops: [{ id: 'beach', name: '晴空海滩', file: 'bg/beach.jpg', keywords: ['海滩'], atmosphere: 'sea' }],
     autoOutfitRules: [{ outfit: '泳装', keywords: ['海滩', '泳池'] }],
     presetCharacters: {
       艾琳: {
         color: '#2d7ff9',
         sprite: 'sprites/erin_calm.png',
+        live2dUrl: 'l2d/erin/model3.json',
         emotionSprites: { happy: 'sprites/erin_happy.png' },
         outfits: { 泳装: { sprite: 'sprites/erin_swim.png' } },
       },
@@ -97,22 +102,45 @@ test('3. 纯 Headless 模式实测（无需小剧场、无需对话框、零DOM�
   assert.equal(parsed.scriptLines.length, 2);
   assert.equal(parsed.scriptLines[1].speaker, '艾琳');
   assert.equal(parsed.scriptLines[1].emotion, '开心');
-  // 验证通用 autoOutfitRules 生效（自动切到泳装）
-  const asset = ctx.STGalgameEngine.assets.getCharAsset('艾琳', '开心', { outfit: '泳装' });
+  // 真实断言 autoOutfitRules 已自动注入换装指令（不靠手传 outfit）
+  const autoCue = (parsed.scriptLines[0].cues || []).find(c => c.target === '艾琳' && c.outfit === '泳装');
+  assert.ok(autoCue, 'autoOutfitRules 未自动注入泳装 cue');
+  // 校验 live2dUrl + backdrop name + soundKey 多卡隔离
+  const asset = ctx.STGalgameEngine.assets.getCharAsset('艾琳', '开心', { outfit: autoCue.outfit });
   assert.ok(asset.sprite.includes('erin_swim.png'), '换装资产解析失败: ' + asset.sprite);
+  assert.equal(asset.live2dUrl, 'https://cdn.example.test/assets/l2d/erin/model3.json');
+  ctx.STGalgameEngine.stage.loadScript('阳光洒在海滩上。\n{艾琳(开心)} 你好', { renderStream: false, preload: false });
+  const bg = ctx.STGalgameEngine.assets.resolveBackdrop(0);
+  assert.equal(bg.id, 'beach');
+  assert.equal(bg.name, '晴空海滩');
+  ctx.STGalgameEngine.audio.toggleMute();
+  assert.equal(ctx.localStorage.getItem('demo_rpg_sound_muted_v1'), '1');
+  assert.equal(ctx.localStorage.getItem('ws_theater_sound_muted_v1'), null);
 });
 
-test('4. 独立 Wand 模式实测（完全不加载 engine-core，仅挂差分换装插件）', () => {
+test('4. 独立 Wand 模式实测（不加载 engine-core，暴露 resolvePreview 并校验缓存隔离）', () => {
   const adapter = {
     id: 'wardrobe-only',
+    cacheName: 'wardrobe-cache-v1',
+    idbName: 'wardrobe-idb-v1',
+    defaultAssetBaseUrl: 'https://cdn.example.test/wardrobe',
     wandTitle: '试衣间差分预览',
-    presetCharacters: { 露娜: { sprite: 'luna.png' } },
+    presetCharacters: {
+      露娜: {
+        sprite: 'luna.png',
+        outfits: { 泳装: { sprite: 'luna_swim.png', emotionSprites: { happy: 'luna_swim_happy.png' } } }
+      }
+    },
   };
   const ctx = createHeadlessSandbox(adapter, { autoMount: false, wandSettings: true });
   vm.runInContext(wandCode, ctx);
   assert.ok(ctx.STGalgameWand, '未暴露 window.STGalgameWand');
   assert.equal(typeof ctx.STGalgameWand.open, 'function');
+  assert.equal(typeof ctx.STGalgameWand.mount, 'function');
   assert.equal(typeof ctx.STGalgameWand.getConfig, 'function');
+  assert.equal(typeof ctx.STGalgameWand.resolvePreview, 'function');
+  const prev = ctx.STGalgameWand.resolvePreview({ charName: '露娜', outfitKey: '泳装', exprKey: 'happy', mediaMode: 'sprite' });
+  assert.equal(prev.url, 'https://cdn.example.test/wardrobe/luna_swim_happy.png');
 });
 
 test('5. buildShellRegexHtml CDN 瘦壳编译器护栏实测', async () => {
@@ -126,7 +154,7 @@ test('5. buildShellRegexHtml CDN 瘦壳编译器护栏实测', async () => {
   });
   assert.ok(shell.startsWith('```html\n<!DOCTYPE html>'));
   assert.ok(shell.endsWith('</html>\n```'));
-  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.0.1/dist/engine-core.js'));
+  assert.ok(shell.includes('Nuroverm/st-galgame-engine@v1.0.2/dist/engine-core.js'));
   assert.ok(shell.includes('"dialogueStream":false'));
   assert.ok(shell.includes('"dialogueBox":false'));
   assert.ok(shell.length < 6000, '瘦壳体积应极小');

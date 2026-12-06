@@ -89,6 +89,7 @@
       document.getElementById('out').textContent = JSON.stringify({
         hasEngineCore: Boolean(window.STGalgameEngine),
         wandVersion: window.STGalgameWand.version,
+        samplePreview: window.STGalgameWand.resolvePreview({ charName: '白露', outfitKey: '礼服', exprKey: 'happy', mediaMode: 'sprite' }),
         config: window.STGalgameWand.getConfig(),
         prefs: window.STGalgameWand.getPrefs()
       }, null, 2);
@@ -96,7 +97,7 @@
   }
 
   const useCdn = /[?&]cdn=1/.test(location.search);
-  const cdnUrl = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.1/dist/wand-settings.js';
+  const cdnUrl = 'https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.2/dist/wand-settings.js';
   const s = document.createElement('script');
   s.src = useCdn ? cdnUrl : '../../dist/wand-settings.js';
   s.onload = bindUi;

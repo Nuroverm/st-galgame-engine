@@ -58,11 +58,10 @@ window.__THEATER_ADAPTER__ = {
   defaultAssetBaseUrl: 'https://testingcf.jsdelivr.net/gh/你的账号/你的图床仓@tag',
 
   // === 舞台构图与角色规则 ===
-  scaleVersion: 1,                         // 身高比例基准版本号
-  strictHeightScale: true,                 // 是否严格按身高/体格自动缩放立绘
-  hideUnenteredActors: true,               // 未登场角色是否隐藏
+  scaleVersion: 'height-strict-v2',        // 身高比例基准版本号（变更后自动刷新用户旧缓存中的缩放系数）
   protagonistAlwaysOnStage: false,         // 主角是否常驻舞台
   protagonistName: '主角',                 // 主角标准名（用于别名归一）
+  // 注：按身高比例缩放立绘与默认隐藏未登场角色均为引擎内置默认行为。
 
   // === 场景自动换装规则（纯配置驱动，同时支持 keywords 关键词数组 与 pattern/midPattern 正则）===
   autoOutfitRules: [
@@ -82,7 +81,7 @@ window.__THEATER_ADAPTER__ = {
       name: '晴空海滩',
       file: 'backgrounds/beach.jpg',       // 相对 defaultAssetBaseUrl 或完整 URL / data:URI（兼容 url 别名）
       keywords: ['海滩', '海岸', '沙滩'],
-      atmosphere: 'sea'                    // 可选环境音提示：'sea' | 'cicada' | 'rain' | 'night' | 'none'
+      atmosphere: 'sea'                    // 可选环境音提示：'sea' | 'indoor' | 'rain' | 'none'
     }
   ],
 
@@ -119,8 +118,8 @@ window.__THEATER_ADAPTER__ = {
           }
         }
       },
-      // 可选：Live2D 模型 URL（配置后自动走 PixiJS Live2D 渲染管线）
-      // l2dModelUrl: 'https://.../model3.json'
+      // 可选：Live2D 模型 URL（配置后自动走 PixiJS Live2D 渲染管线；亦兼容别名 l2dModelUrl）
+      // live2dUrl: 'https://.../model3.json'
     }
   },
 
@@ -167,7 +166,7 @@ window.__THEATER_ADAPTER__ = {
 加载 `dist/engine-core.js` 后自动暴露 `window.STGalgameEngine`。
 
 ### 3.1 基础信息
-- `STGalgameEngine.version` → `'1.0.1'`
+- `STGalgameEngine.version` → `'1.0.2'`
 - `STGalgameEngine.adapterId` → 当前 `ADAPTER.id`
 - `STGalgameEngine.modules` → 生效后的模块开关对象
 
@@ -182,16 +181,16 @@ window.__THEATER_ADAPTER__ = {
 ### 3.3 资产与本地缓存：`STGalgameEngine.assets`（零 DOM 可调用）
 - `assets.getAssetBase()` → 当前生效的图床根地址（优先用户设置，其次 `ADAPTER.defaultAssetBaseUrl`）。
 - `assets.resolveUrl(relOrAbsUrl)` → 将相对路径拼为完整地址，自动放行 `http(s)://` 与 `data:` URI。
-- `assets.getCharAsset(name, emotion, { outfit })` → 返回解析后的完整角色资产包 `{ sprite, video, avatar, color, scale, l2dModelUrl, ... }`。
+- `assets.getCharAsset(name, emotion, { outfit })` → 返回解析后的完整角色资产包 `{ color, avatar, avatarOutfit, sprite, dynamicVideo, live2dUrl, scale, offsetX, offsetY }`。
 - `assets.getCharPreset(name)` → 读取合并用户覆盖后的角色预设。
-- `assets.resolveBackdrop(lineIndex)` → 根据当前句与正文关键词推算最佳背景 `{ id, name, url, ... }`。
+- `assets.resolveBackdrop(lineIndex)` → 根据当前句与正文关键词推算最佳背景 `{ id, name, url }`。
 - `assets.ensureLocal(url)` → 异步经过 `Memory → CacheStorage → IndexedDB → Network` 获取本地 Blob URL。
 - `assets.preloadScene(startIndex, { staticOnly })` → 预热本场戏涉及的立绘与换装资源。
 - `assets.clearCache()` → 清空本作品对应的本地缓存。
 
 ### 3.4 合成音效与环境音：`STGalgameEngine.audio`（零 DOM 可调用）
 - `audio.playTypeTick(speakerName)` → 播放打字机音节滴答声（按角色音色微调频率）。
-- `audio.playPaperSnap(kind)` → 播放 2.5D 纸片翻动/入场音效。
+- `audio.playPaperSnap(kind)` → 播放 2.5D 纸片翻动/入场音效（`kind` 可选 `'popup' | 'popdown' | 'flip' | 'cutin'`）。
 - `audio.playCameraSfx(kind)` / `audio.playCameraPan()` → 播放镜头推拉音效。
 - `audio.startAmbient(bgId, isRain)` / `audio.stopAmbient()` → 启停场景环境音。
 - `audio.toggleMute(bgId, isRain)` / `audio.isMuted()` → 切换/查询静音状态（触发 `muteChange` 事件）。
@@ -233,25 +232,34 @@ window.__THEATER_ADAPTER__ = {
 
 `dist/wand-settings.js` **零依赖 `engine-core.js`**，可以单独加载，暴露 `window.STGalgameWand`：
 
-- `STGalgameWand.version` → `'1.0.1'`
-- `STGalgameWand.open(opts)` → 打开差分鉴赏 & 换装设置弹窗（内部已带 Shadow DOM 样式隔离，不会污染你页面 CSS）。
+- `STGalgameWand.version` → `'1.0.2'`
+- `STGalgameWand.open(opts)` → 打开差分鉴赏 & 换装设置弹窗（基于 `#st-theater-wand-settings-host` 作用域样式隔离，不会污染你页面 CSS）。
 - `STGalgameWand.close()` → 关闭弹窗。
 - `STGalgameWand.mount()` → 手动挂载魔杖菜单入口与快捷按钮（当 `modules.autoMount === false` 时可按需手动调用）。
+- `STGalgameWand.resolvePreview({ charName, formKey, outfitKey, exprKey, mediaMode, assetBase })` → 纯函数解析指定角色/形态/服饰/表情的预览资源路径，返回 `{ raw, url, charName, formKey, outfitKey, exprKey, mediaMode }`（适合自定义图鉴前端直接复用差分映射，无需打开弹窗）。
 - `STGalgameWand.getConfig()` / `STGalgameWand.saveConfig(cfg)` → 读写资源覆盖配置，保存时自动广播 `ADAPTER.syncEvent`。
 - `STGalgameWand.getPrefs()` / `STGalgameWand.savePrefs(prefs)` → 读写演出偏好。
 
 ---
 
-## 5. 按需裁剪时的最小 DOM 契约（你不需要的 DOM 可以全删！）
+## 5. 按需裁剪时的最小 DOM & CSS 契约（你不需要的 DOM 可以全删！）
 
 很多时候你的新前端**根本不想写完整的酒馆小剧场外壳**。下表告诉你每个模块到底依赖哪些 DOM ID——**没开对应模块时，相关 DOM 可以一个都不写**：
 
 | 场景 | 必须存在的 DOM 选择器 | 可以完全删除的 DOM |
 |---|---|---|
 | **纯 Headless**（`autoMount: false`） | **无**（零 DOM 依赖） | 全部 |
-| **仅差分换装面板**（只载 `wand-settings.js`） | **无**（弹窗自带 Shadow DOM） | 全部 |
+| **仅差分换装面板**（只载 `wand-settings.js`） | **无**（弹窗自带 `#st-theater-wand-settings-host` 作用域样式） | 全部 |
 | **仅舞台立绘、不要小剧场、不要对话框**（`dialogueStream: false, dialogueBox: false`） | `#galStage`（内含 `.gal-bg` 与 `#galSpritesHost`；如需 Live2D 再加 `#galL2dCanvas`） | `#theaterShell`、`#dialogueStream`、`#galDialogueDock`、`#galNameplate`、`#galTextContent`、`#stageLogModal`、所有内置按钮均可删除 |
 | **完整楼层小剧场 + 全屏舞台** | `#wsTheaterRaw`、`#theaterShell`、`#dialogueStream`、`#playToggleBtn`、`#wandSettingsQuickBtn`、`#galStage`（含完整对话舱与按钮） | 可参考 `docs/examples/01-full-theater-and-stage.html` |
+
+> **自绘舞台 CSS 必配最小规则**：引擎通过给每个角色生成的 `.gal-sprite-slot` 下发内联 `left`、`transform`、`zIndex` 以及 `.is-speaking` / `.is-dim` 类来控制多角色站位与发言高亮，因此自定义皮肤中务必保留：
+> ```css
+> .gal-sprites-host { position: relative; width: 100%; height: 100%; }
+> .gal-sprite-slot { position: absolute; bottom: 0; height: 84%; transform-origin: center bottom; transition: left .4s ease, transform .4s ease, filter .3s ease; }
+> .gal-sprite-slot.is-dim { filter: brightness(.72) saturate(.88); }
+> .gal-sprite-card { position: relative; width: 100%; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+> ```
 
 ---
 
@@ -265,7 +273,7 @@ import { buildShellRegexHtml, buildShellHtmlDoc } from '../st-galgame-engine/src
 const regex5Html = await buildShellRegexHtml({
   mode: 'cdn',                                   // 默认 'cdn' 瘦壳；传 'inline' 生成离线单文件兜底版
   engineRepo: 'Nuroverm/st-galgame-engine',
-  engineRef: 'v1.0.1',                           // 锁定不可变 Tag
+  engineRef: 'v1.0.2',                           // 锁定不可变 Tag
   adapterPath: './frontend/my-adapter.js',
   cssPath: './frontend/my-skin.css',
   htmlPath: './frontend/my-skin.html',

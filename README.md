@@ -21,13 +21,13 @@
 
 ## 快速引入（固定版本 CDN，4 线容灾）
 
-生产环境请始终锁定不可变 Tag（如 `@v1.0.1`），避免上游升级影响旧卡：
+生产环境请始终锁定不可变 Tag（如 `@v1.0.2`），避免上游升级影响旧卡：
 
-- **引擎主内核**（~228 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.1/dist/engine-core.js`
+- **引擎主内核**（~229 KB）：
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.2/dist/engine-core.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
-- **独立差分鉴赏 & 换装设置插件**（~46 KB）：
-  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.1/dist/wand-settings.js`
+- **独立差分鉴赏 & 换装设置插件**（~47 KB）：
+  - `https://testingcf.jsdelivr.net/gh/Nuroverm/st-galgame-engine@v1.0.2/dist/wand-settings.js`
   - 备用镜像：`fastly.jsdelivr.net` / `gcore.jsdelivr.net` / `cdn.jsdelivr.net`
 
 > 💡 **只需其中一部分？**

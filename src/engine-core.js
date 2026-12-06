@@ -85,9 +85,9 @@
     return (window.__WS_EMBEDDED_BGS__ && window.__WS_EMBEDDED_BGS__[bgId]) || '';
   }
 
-  // ==================== 2016 剧场 Web Audio 合成音效与环境白噪音 ====================
+  // ==================== 剧场 Web Audio 合成音效与环境白噪音 ====================
   const WsTheaterAudio = (function () {
-    const SOUND_KEY = 'ws_theater_sound_muted_v1';
+    const SOUND_KEY = ADAPTER.soundKey || 'st_galgame_sound_muted_v1';
     let ctx = null;
     let muted = false;
     let ambientStop = null;
@@ -302,14 +302,18 @@
         src.loop = true;
 
         const filter = c.createBiquadFilter();
-        const isSea = bgId === 'seaside' || bgId === 'harbor' || bgId === 'bay';
-        const isIndoor = bgId === 'bedroom_home' || bgId === 'onsen' || bgId === 'brewery' || bgId === 'school';
-        filter.type = isRain ? 'bandpass' : 'lowpass';
-        filter.frequency.value = isRain ? 1350 : (isSea ? 420 : (isIndoor ? 240 : 320));
-        if (isRain) filter.Q.value = 0.7;
+        const bgMeta = (Array.isArray(ADAPTER.backdrops) ? ADAPTER.backdrops : []).find(b => b && b.id === bgId);
+        const atmoHint = String((bgMeta && bgMeta.atmosphere) || '').toLowerCase();
+        if (atmoHint === 'none') return;
+        const effectiveRain = Boolean(isRain || atmoHint === 'rain');
+        const isSea = atmoHint === 'sea' || (!atmoHint && (bgId === 'seaside' || bgId === 'harbor' || bgId === 'bay'));
+        const isIndoor = atmoHint === 'indoor' || (!atmoHint && (bgId === 'bedroom_home' || bgId === 'onsen' || bgId === 'brewery' || bgId === 'school'));
+        filter.type = effectiveRain ? 'bandpass' : 'lowpass';
+        filter.frequency.value = effectiveRain ? 1350 : (isSea ? 420 : (isIndoor ? 240 : 320));
+        if (effectiveRain) filter.Q.value = 0.7;
 
         const master = c.createGain();
-        const targetGain = isRain ? 0.026 : (isSea ? 0.024 : 0.015);
+        const targetGain = effectiveRain ? 0.026 : (isSea ? 0.024 : 0.015);
         master.gain.setValueAtTime(0.0001, c.currentTime);
         master.gain.linearRampToValueAtTime(targetGain, c.currentTime + 0.8);
 
@@ -621,7 +625,7 @@
           /^https?:\/\//i.test(defaultBase) &&
           /@main\/?$/i.test(savedBase) &&
           savedBase.replace(/@main\/?$/i, '') === defaultBase.replace(/@[0-9a-f]+\/?$/i, '');
-        if (!(/^https?:\/\//i.test(defaultBase) && savedBase === '/assets/wushu-boy') && !isStaleMainOfSameRepo) {
+        if (!isStaleMainOfSameRepo) {
           merged.assetBaseUrl = savedBase;
         }
       }
@@ -644,9 +648,7 @@
             }
           }
         }
-        const patchedAvatar = (v && typeof v.avatar === 'string' && /^portraits_shiba\//.test(v.avatar) && base.avatar)
-          ? base.avatar
-          : ((v && v.avatar) || base.avatar || '');
+        const patchedAvatar = (v && v.avatar) || base.avatar || '';
         const nextChar = {
           ...base,
           ...(v || {}),
@@ -2436,7 +2438,7 @@
       avatarOutfit: embeddedOutfit,
       sprite: resolveAssetUrl(staticSpriteRaw),
       dynamicVideo: useDyn ? resolveAssetUrl(dynamicRaw) : '',
-      live2dUrl: resolveAssetUrl((c.live2dUrl || '').trim()),
+      live2dUrl: resolveAssetUrl((c.live2dUrl || c.l2dModelUrl || '').trim()),
       scale: Math.round(mediaScale * userMul * 1000) / 1000,
       offsetX: Number.isFinite(Number(c.offsetX)) ? Number(c.offsetX) : 0,
       offsetY: Number.isFinite(Number(c.offsetY)) ? Number(c.offsetY) : 0
@@ -2475,9 +2477,9 @@
         (dynCount > 0 ? '<span class="badge">' + dynCount + '动态</span>' : '') +
         (castNames.includes(name) ? '<span class="badge">本场登场</span>' : '') +
         '</div>' +
-        '<div class="cfg-field"><label>头像 URL</label><input type="text" data-k="avatar" value="' + esc(c.avatar || '') + '" placeholder="portraits_shiba/...png 或 https://..." /></div>' +
-        '<div class="cfg-field"><label>静态立绘 URL</label><input type="text" data-k="sprite" value="' + esc(c.sprite || '') + '" placeholder="fullbody_v3/...png 或 https://..." /></div>' +
-        '<div class="cfg-field"><label>动态立绘 URL（透明 .webm / .mp4）</label><input type="text" data-k="dynamicVideo" value="' + esc(c.dynamicVideo || (c.emotionVideos && c.emotionVideos.breath) || '') + '" placeholder="dynamic_idle/..._breath_alpha.webm" /></div>' +
+        '<div class="cfg-field"><label>头像 URL</label><input type="text" data-k="avatar" value="' + esc(c.avatar || '') + '" placeholder="avatars/...webp 或 https://..." /></div>' +
+        '<div class="cfg-field"><label>静态立绘 URL</label><input type="text" data-k="sprite" value="' + esc(c.sprite || '') + '" placeholder="sprites/...png 或 https://..." /></div>' +
+        '<div class="cfg-field"><label>动态立绘 URL（透明 .webm / .mp4）</label><input type="text" data-k="dynamicVideo" value="' + esc(c.dynamicVideo || (c.emotionVideos && c.emotionVideos.breath) || '') + '" placeholder="dynamic/..._breath_alpha.webm" /></div>' +
         '<div class="cfg-field"><label>Live2D 模型 URL（.model3.json / .model.json）</label><input type="text" data-k="live2dUrl" value="' + esc(c.live2dUrl || '') + '" placeholder="https://.../model3.json" /></div>' +
         '<div class="cfg-row-3">' +
           '<div class="cfg-field"><label>缩放 <span data-v="scale">' + scaleVal.toFixed(2) + '</span></label><input type="range" min="0.4" max="2.0" step="0.05" data-k="scale" value="' + esc(scaleVal) + '" /></div>' +
@@ -4073,7 +4075,7 @@
         if (!line || line.type !== 'narration') continue;
         const hit = matchBackdropInText(list, String(line.text || ''), 3);
         if (hit && hit.score > 0) {
-          return { id: hit.item.id || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
+          return { id: hit.item.id || '', name: hit.item.name || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
         }
       }
       for (let i = anchor + 1; i < scriptLines.length; i++) {
@@ -4081,7 +4083,7 @@
         if (!line || line.type !== 'narration') continue;
         const hit = matchBackdropInText(list, String(line.text || ''), 3);
         if (hit && hit.score > 0) {
-          return { id: hit.item.id || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
+          return { id: hit.item.id || '', name: hit.item.name || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
         }
       }
       // 仅当整段旁白都未交代地点时，再回退检索对白中的地点关键词
@@ -4090,7 +4092,7 @@
         if (!line) continue;
         const hit = matchBackdropInText(list, String(line.text || ''), 1);
         if (hit && hit.score > 0) {
-          return { id: hit.item.id || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
+          return { id: hit.item.id || '', name: hit.item.name || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
         }
       }
       for (let i = anchor + 1; i < scriptLines.length; i++) {
@@ -4098,19 +4100,19 @@
         if (!line) continue;
         const hit = matchBackdropInText(list, String(line.text || ''), 1);
         if (hit && hit.score > 0) {
-          return { id: hit.item.id || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
+          return { id: hit.item.id || '', name: hit.item.name || '', url: resolveAssetUrl(pickBgFile(hit.item)) };
         }
       }
     }
     if (typeof ADAPTER.defaultBackdrop === 'string' && ADAPTER.defaultBackdrop.trim()) {
       const defFile = ADAPTER.defaultBackdrop.trim();
       const matched = list.find(x => x && pickBgFile(x) === defFile);
-      return { id: (matched && matched.id) || (ADAPTER.defaultBackdropId || 'default'), url: resolveAssetUrl(defFile) };
+      return { id: (matched && matched.id) || (ADAPTER.defaultBackdropId || 'default'), name: (matched && matched.name) || '', url: resolveAssetUrl(defFile) };
     }
     if (list.length > 0 && pickBgFile(list[0])) {
-      return { id: list[0].id || 'default', url: resolveAssetUrl(pickBgFile(list[0])) };
+      return { id: list[0].id || 'default', name: list[0].name || '', url: resolveAssetUrl(pickBgFile(list[0])) };
     }
-    return { id: '', url: '' };
+    return { id: '', name: '', url: '' };
   }
 
   function detectStageAtmosphere(bgId, lineIdx) {
@@ -5202,7 +5204,7 @@
   }
 
   const publicApi = {
-    version: '1.0.1',
+    version: '1.0.2',
     adapterId: ADAPTER.id || 'generic',
     modules: MODULES,
     parser: {

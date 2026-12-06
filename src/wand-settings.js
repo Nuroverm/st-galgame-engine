@@ -210,6 +210,57 @@
     return cleanBase + '/' + s.replace(/^\/+/, '');
   }
 
+  function hasDualFormInPresets(presets, charName) {
+    const p = presets && presets[charName];
+    return Boolean(p && p.outfits && (p.outfits['成年态'] || p.outfits['少年态']));
+  }
+
+  function getPackFromPresets(presets, charName, formKey, outfitKey) {
+    const p = (presets && presets[charName]) || {};
+    if (!p.outfits) return p;
+    const dual = hasDualFormInPresets(presets, charName);
+    if (!outfitKey || outfitKey === 'default') {
+      if (dual && formKey === '成年态' && p.outfits['成年态']) return p.outfits['成年态'];
+      if (dual && formKey === '少年态' && p.outfits['少年态']) return p.outfits['少年态'];
+      return p;
+    }
+    const prefixed = (formKey === '成年态' ? '成年' : '少年') + outfitKey;
+    if (p.outfits[prefixed]) return p.outfits[prefixed];
+    if (p.outfits[outfitKey]) return p.outfits[outfitKey];
+    return p;
+  }
+
+  function resolvePreviewForAdapter(hw, adapter, opts) {
+    const o = opts || {};
+    const presets = (adapter && adapter.presetCharacters) || {};
+    const mediaCfg = loadMediaConfig(hw, adapter);
+    const charName = o.charName || Object.keys(presets)[0] || '';
+    const formKey = o.formKey || '少年态';
+    const outfitKey = o.outfitKey || 'default';
+    const ek = o.exprKey || 'breath';
+    const mediaMode = o.mediaMode || 'video';
+    const pack = getPackFromPresets(presets, charName, formKey, outfitKey);
+    const base = (o.assetBase !== undefined ? o.assetBase : (mediaCfg.assetBaseUrl || adapter.defaultAssetBaseUrl || ''));
+    let raw = '';
+    if (mediaMode === 'video') {
+      raw = (pack.emotionVideos && pack.emotionVideos[ek]) ||
+        (ek === 'breath' ? pack.dynamicVideo : '') ||
+        (pack.emotionVideos && pack.emotionVideos.breath) ||
+        pack.dynamicVideo ||
+        (pack.emotionSprites && pack.emotionSprites[ek]) ||
+        (pack.emotionSprites && pack.emotionSprites.breath) ||
+        pack.sprite || '';
+    } else if (mediaMode === 'sprite') {
+      raw = (pack.emotionSprites && pack.emotionSprites[ek]) ||
+        (ek === 'breath' ? pack.sprite : '') ||
+        (pack.emotionSprites && pack.emotionSprites.breath) ||
+        pack.sprite || '';
+    } else {
+      raw = (pack.emotionAvatars && pack.emotionAvatars[ek]) || pack.avatar || pack.sprite || '';
+    }
+    return { raw: raw, url: resolveUrl(raw, base), charName: charName, formKey: formKey, outfitKey: outfitKey, exprKey: ek, mediaMode: mediaMode };
+  }
+
   const SC = '#' + MODAL_HOST_ID;
   const MODAL_CSS = [
     SC + ' { position: fixed; inset: 0; z-index: 2147483500; font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif; color: #2a2622; line-height: 1.5; }',
@@ -368,47 +419,18 @@
     };
 
     function hasDualForm(charName) {
-      const p = presets[charName];
-      return Boolean(p && p.outfits && (p.outfits['成年态'] || p.outfits['少年态']));
-    }
-
-    function getPack(charName, formKey, outfitKey) {
-      const p = presets[charName] || {};
-      if (!p.outfits) return p;
-      const dual = hasDualForm(charName);
-      if (outfitKey === 'default') {
-        if (dual && formKey === '成年态' && p.outfits['成年态']) return p.outfits['成年态'];
-        if (dual && formKey === '少年态' && p.outfits['少年态']) return p.outfits['少年态'];
-        return p;
-      }
-      const prefixed = (formKey === '成年态' ? '成年' : '少年') + outfitKey;
-      if (p.outfits[prefixed]) return p.outfits[prefixed];
-      if (p.outfits[outfitKey]) return p.outfits[outfitKey];
-      return p;
+      return hasDualFormInPresets(presets, charName);
     }
 
     function resolvePreviewCandidate() {
-      const pack = getPack(ui.charName, ui.formKey, ui.outfitKey);
-      const base = ui.assetBase || adapter.defaultAssetBaseUrl || '';
-      const ek = ui.exprKey || 'breath';
-      let raw = '';
-      if (ui.mediaMode === 'video') {
-        raw = (pack.emotionVideos && pack.emotionVideos[ek]) ||
-          (ek === 'breath' ? pack.dynamicVideo : '') ||
-          (pack.emotionVideos && pack.emotionVideos.breath) ||
-          pack.dynamicVideo ||
-          (pack.emotionSprites && pack.emotionSprites[ek]) ||
-          (pack.emotionSprites && pack.emotionSprites.breath) ||
-          pack.sprite || '';
-      } else if (ui.mediaMode === 'sprite') {
-        raw = (pack.emotionSprites && pack.emotionSprites[ek]) ||
-          (ek === 'breath' ? pack.sprite : '') ||
-          (pack.emotionSprites && pack.emotionSprites.breath) ||
-          pack.sprite || '';
-      } else {
-        raw = (pack.emotionAvatars && pack.emotionAvatars[ek]) || pack.avatar || pack.sprite || '';
-      }
-      return { raw: raw, url: resolveUrl(raw, base) };
+      return resolvePreviewForAdapter(hw, adapter, {
+        charName: ui.charName,
+        formKey: ui.formKey,
+        outfitKey: ui.outfitKey,
+        exprKey: ui.exprKey,
+        mediaMode: ui.mediaMode,
+        assetBase: ui.assetBase
+      });
     }
 
     function closeModal() {
@@ -659,13 +681,15 @@
       });
 
       modalRoot.querySelector('[data-action="clear-cache"]')?.addEventListener('click', function () {
+        const cacheKey = (adapter && adapter.cacheName) || 'st-galgame-assets-v1';
+        const idbKey = (adapter && adapter.idbName) || 'st-galgame-assets-idb-v1';
         try {
           const cacheApi = hw.caches || (typeof caches !== 'undefined' ? caches : null);
-          if (cacheApi) cacheApi.delete('ws-theater-assets-v1');
+          if (cacheApi) cacheApi.delete(cacheKey);
         } catch (_) {}
         try {
           const idb = hw.indexedDB || (typeof indexedDB !== 'undefined' ? indexedDB : null);
-          if (idb) idb.deleteDatabase('ws-theater-assets-idb-v1');
+          if (idb) idb.deleteDatabase(idbKey);
         } catch (_) {}
         try {
           const store = hw.__WS_SHARED_ASSET_CACHE__;
@@ -747,8 +771,11 @@
     const hd = hw.document;
     if (!hd || !hd.body) return;
 
-    // 清理可能残留在宿主页面的旧版右下角图鉴圆钮
-    try { hd.getElementById('tsj-float-toggle')?.remove(); } catch (_) {}
+    // 如适配器声明了旧版悬浮按钮 ID，则按配置清理残留
+    try {
+      const legacyId = getActiveAdapter(hw).legacyFloatToggleId;
+      if (legacyId) hd.getElementById(legacyId)?.remove();
+    } catch (_) {}
 
     if (window.__THEATER_ADAPTER__) {
       hw.__ST_THEATER_LAST_ADAPTER__ = window.__THEATER_ADAPTER__;
@@ -833,13 +860,18 @@
 
   // 公开独立差分与设置插件 API（无需小剧场、无需舞台即可单独调用！）
   window.STGalgameWand = {
-    version: '1.0.1',
+    version: '1.0.2',
     mount: () => mountWandEntry(),
     open: (opts) => safeOpenSettingsModal(opts),
     close: () => {
       const hw = getHostWin();
       try { hw.document.getElementById(MODAL_HOST_ID)?.remove(); } catch (_) {}
       try { document.getElementById(MODAL_HOST_ID)?.remove(); } catch (_) {}
+    },
+    resolvePreview: (opts) => {
+      const hw = getHostWin();
+      const adapter = getAdapter(hw);
+      return resolvePreviewForAdapter(hw, adapter, opts);
     },
     getConfig: () => {
       const hw = getHostWin();
