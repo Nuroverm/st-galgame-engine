@@ -177,6 +177,43 @@ test('Portal lifecycle reports actual mount and closes exactly once', () => {
   assert.deepEqual(seen, [true, false, true, false]);
 });
 
+test('Four-actor focus change does not read animation state before initialization', async () => {
+  const ctx = createHeadlessSandbox({ id: 'four-actor-focus' }, { autoMount: false, dialogueBox: false });
+  const makeNode = () => {
+    const style = { setProperty() {}, removeProperty() {} };
+    return {
+      style, dataset: {}, children: [], classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+      appendChild(el) { this.children.push(el); el.parentNode = this; },
+      remove() { if (this.parentNode?.children) this.parentNode.children = this.parentNode.children.filter(child => child !== this); },
+      setAttribute() {}, addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; },
+    };
+  };
+  const stage = makeNode();
+  stage.clientWidth = 1280;
+  stage.clientHeight = 720;
+  const sprites = makeNode();
+  ctx.document.createElement = makeNode;
+  ctx.document.getElementById = id => ({ galStage: stage, galSpritesHost: sprites }[id] || null);
+  ctx.document.querySelector = () => null;
+  vm.runInContext(coreCode, ctx);
+  const engine = ctx.STGalgameEngine;
+  engine.stage.loadScript('{甲(平静)}第一句\n{乙(平静)}第二句\n{丙(平静)}第三句\n{丁(平静)}第四句', { renderStream: false, preload: false });
+  assert.equal(engine.stage.mountInto(ctx.document.body, { skipPreload: true }), true);
+  let unhandled;
+  const capture = reason => { unhandled = reason; };
+  process.on('unhandledRejection', capture);
+  try {
+    for (let index = 1; index < 4; index++) {
+      engine.stage.showLine(index);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.equal(unhandled, undefined, String(unhandled));
+  } finally {
+    process.removeListener('unhandledRejection', capture);
+    engine.stage.close();
+  }
+});
+
 test('Reopening and replacing a script cancels pending stage starts', () => {
   const ctx = createHeadlessSandbox({
     id: 'preload-cancel', defaultAssetBaseUrl: 'https://example.test/assets',

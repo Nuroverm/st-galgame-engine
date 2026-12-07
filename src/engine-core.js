@@ -3742,7 +3742,6 @@ import { createPluginRegistry } from './core/plugins.js';
 
     const w = stageEl.clientWidth || 1024;
     const h = stageEl.clientHeight || 576;
-    const triggerForThisRender = Boolean(stageActive && pendingStepAnimation && requestedStepSpeaker === activeSpeakerName);
 
     const loadResults = await Promise.all(actors.map(async (name, idx) => {
       const isSpeaking = speaker === name;
@@ -3797,6 +3796,8 @@ import { createPluginRegistry } from './core/plugins.js';
       stageEl.classList.toggle('drv3-crowd-cam', useDrv3CrowdCam);
     }
 
+    const triggerForThisRender = Boolean(stageActive && pendingStepAnimation && requestedStepSpeaker === activeSpeakerName);
+    const effectiveTriggerAnims = triggerForThisRender;
     let crowdFocusActor = '';
     let crowdFocusIdx = 0;
     let crowdPanDir = 0; // +1: 镜头向右甩（人物向左移动进入C位）, -1: 镜头向左甩（人物向右移动进入C位）
@@ -3859,7 +3860,6 @@ import { createPluginRegistry } from './core/plugins.js';
       if (speaker) lastDrv3FocusActor = speaker;
     }
 
-    const effectiveTriggerAnims = triggerForThisRender;
     if (triggerForThisRender) {
       pendingStepAnimation = false;
       if (stageState.cameraAnims.length > 0) triggerStageCameraEffects(stageState.cameraAnims);
