@@ -114,9 +114,14 @@ node bin/st-galgame-engine.mjs build \
 # 3. 上线前一键体检（校验 JSON Schema 拼写、@main 缓存坑、adapter 护栏；加 --online 实测 HTTP 200 与 CORS 头）
 node bin/st-galgame-engine.mjs doctor ./my-frontend --online
 
-# 4. 启动本地零依赖实时预览台（支持在立绘预览界面改链接实时写本地 assets-manifest.json，再点设置里「点击更新」生效）
+# 4. 启动本地预览（HTTP 默认只读）
 node bin/st-galgame-engine.mjs preview ./my-frontend --port 4321
+
+# 可选：从命令行打印的 127.0.0.1 地址打开，允许 Wand 修改工作区根目录现有 assets-manifest.json
+node bin/st-galgame-engine.mjs preview ./my-frontend --port 4321 --allow-manifest-write
 ```
+
+Wand 的 CLI 写入只更新选中的链接槽位；有浏览器文件句柄时，Wand 优先编辑用户明确绑定的文件。预览远程清单不会切换文件绑定。改好后，在设置中选择对应清单并点「点击更新」。独立预览工作台只编辑草稿和下载导出，不会自动覆盖导入的文件。
 
 ---
 

@@ -202,46 +202,36 @@ export function setAssetLinkInManifest(manifest, opts) {
   const exprKey = o.exprKey || 'breath';
   const mediaMode = o.mediaMode || 'sprite';
   const newUrl = String(o.newUrl == null ? '' : o.newUrl).trim();
+  if (newUrl.length > 4096 || /[\u0000-\u001f\u007f]/.test(newUrl)) return false;
 
-  manifest.characters = manifest.characters || {};
-  if (!manifest.characters[charName] || typeof manifest.characters[charName] !== 'object') {
-    manifest.characters[charName] = {};
-  }
-  const ch = manifest.characters[charName];
+  const isRecord = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+  const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+  const mapField = (obj, key) => {
+    if (!own(obj, key)) obj[key] = {};
+    if (!isRecord(obj[key])) throw new Error('Invalid manifest object: ' + key);
+    return obj[key];
+  };
+  const fields = { video: ['emotionVideos', 'dynamicVideo'], avatar: ['emotionAvatars', 'avatar'], sprite: ['emotionSprites', 'sprite'] };
+  if (!own(fields, mediaMode) || !['少年态', '成年态'].includes(formKey) ||
+      [charName, outfitKey, exprKey].some(k => typeof k !== 'string' || ['__proto__', 'prototype', 'constructor'].includes(k))) return false;
+
+  const characters = mapField(manifest, own(manifest, 'characters') || !own(manifest, 'presetCharacters') ? 'characters' : 'presetCharacters');
+  const ch = mapField(characters, charName);
   const hasDual = Boolean(ch.outfits && (ch.outfits['成年态'] || ch.outfits['少年态']));
 
   let target = ch;
-  if (!outfitKey || outfitKey === 'default') {
-    if (hasDual && formKey === '成年态') {
-      ch.outfits = ch.outfits || {};
-      ch.outfits['成年态'] = ch.outfits['成年态'] || {};
-      target = ch.outfits['成年态'];
-    } else if (hasDual && formKey === '少年态') {
-      ch.outfits = ch.outfits || {};
-      ch.outfits['少年态'] = ch.outfits['少年态'] || {};
-      target = ch.outfits['少年态'];
-    }
+  if (outfitKey === 'default') {
+    if (hasDual) target = mapField(mapField(ch, 'outfits'), formKey);
   } else {
-    ch.outfits = ch.outfits || {};
+    const outfits = mapField(ch, 'outfits');
     const prefixed = (formKey === '成年态' ? '成年' : '少年') + outfitKey;
-    const keyToUse = ch.outfits[prefixed] ? prefixed : (hasDual && !ch.outfits[outfitKey] ? prefixed : outfitKey);
-    ch.outfits[keyToUse] = ch.outfits[keyToUse] || {};
-    target = ch.outfits[keyToUse];
+    const keyToUse = own(outfits, prefixed) || (hasDual && !own(outfits, outfitKey)) ? prefixed : outfitKey;
+    target = mapField(outfits, keyToUse);
   }
 
-  if (mediaMode === 'video') {
-    target.emotionVideos = target.emotionVideos || {};
-    target.emotionVideos[exprKey] = newUrl;
-    if (exprKey === 'breath') target.dynamicVideo = newUrl;
-  } else if (mediaMode === 'avatar') {
-    target.emotionAvatars = target.emotionAvatars || {};
-    target.emotionAvatars[exprKey] = newUrl;
-    if (exprKey === 'breath') target.avatar = newUrl;
-  } else {
-    target.emotionSprites = target.emotionSprites || {};
-    target.emotionSprites[exprKey] = newUrl;
-    if (exprKey === 'breath') target.sprite = newUrl;
-  }
+  const [emotionField, baseField] = fields[mediaMode];
+  mapField(target, emotionField)[exprKey] = newUrl;
+  if (exprKey === 'breath') target[baseField] = newUrl;
   return true;
 }
 

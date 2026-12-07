@@ -242,11 +242,11 @@
 
     <div class="st-pane hidden" id="paneManifest">
       <div class="st-field">
-        <div class="st-field-row"><span>本地 JSON 实时编辑</span><code id="wbBoundBadge">未绑定文件</code></div>
+        <div class="st-field-row"><span>本地 JSON 草稿</span><code id="wbBoundBadge">未导入文件</code></div>
         <div class="st-actions">
-          <button type="button" class="wb-btn active" id="btnWbBindLocal">📂 绑定本地 JSON</button>
+          <button type="button" class="wb-btn active" id="btnWbBindLocal">📂 导入本地 JSON</button>
           <button type="button" class="wb-btn" id="btnWbPullCurrent">从预览读取</button>
-          <button type="button" class="wb-btn" id="btnWbSaveLocal">💾 保存 JSON</button>
+          <button type="button" class="wb-btn" id="btnWbSaveLocal">💾 导出 JSON</button>
         </div>
         <input type="file" id="inpWbFallbackJson" accept=".json,application/json" style="display:none;" />
       </div>
@@ -261,7 +261,7 @@
         <input type="text" class="st-input" id="inpWbCharAvatar" placeholder="头像 avatar 链接" />
       </div>
       <div class="st-field">
-        <div class="st-field-row"><span>JSON 清单源码（双向实时写入本地文件）</span></div>
+        <div class="st-field-row"><span>JSON 清单草稿（修改保留在当前会话）</span></div>
         <textarea class="st-textarea" id="txtTestManifestJson" placeholder='{"mediaBindingVersion":"v1","assetBaseUrl":"https://...","characters":{...}}'></textarea>
         <div class="st-actions">
           <button type="button" class="wb-btn active" id="btnTestManifestJson">推送到预览试跑</button>
@@ -274,7 +274,7 @@
           <button type="button" class="wb-btn" id="btnTestManifestUrl">拉取路径并验货</button>
         </div>
       </div>
-      <div class="st-status" id="manifestStatus">绑定本地 assets-manifest.json 后，修改上方任意链接都会实时写入硬盘 JSON；在预览里的「差分 · 设置 → 图床与缓存」点「点击更新」即可拉取生效。</div>
+      <div class="st-status" id="manifestStatus">导入素材清单或从预览读取，在当前会话编辑草稿；准备好后点「导出 JSON」下载。</div>
     </div>
   </aside>
 </div>
@@ -526,8 +526,6 @@ window.__ST_GALGAME_PREVIEW_HOST__ = true;
 
   // Studio Tab 2: Real-Time Local JSON Editor & Manifest Tester
   let wbManifestObj = null;
-  let wbFileHandle = null;
-  let wbWriteTimer = null;
 
   function setManifestStatus(text, kind) {
     const st = document.getElementById('manifestStatus');
@@ -563,44 +561,6 @@ window.__ST_GALGAME_PREVIEW_HOST__ = true;
     if (msg) setManifestStatus(msg, 'ok');
   }
 
-  async function writeStudioManifestToDisk() {
-    if (!wbManifestObj) return;
-    const text = JSON.stringify(wbManifestObj, null, 2) + '\n';
-    const ts = new Date().toTimeString().slice(0, 8);
-    if (wbFileHandle && typeof wbFileHandle.createWritable === 'function') {
-      try {
-        const w = await wbFileHandle.createWritable();
-        await w.write(text);
-        await w.close();
-        setManifestStatus('已实时写入本地 ' + (wbFileHandle.name || 'assets-manifest.json') + '（' + ts + '）；在「差分 · 设置 → 图床与缓存」点「点击更新」即可生效。', 'ok');
-        return;
-      } catch (err) {
-        setManifestStatus('写入本地文件失败：' + String(err && err.message || err), 'err');
-        return;
-      }
-    }
-    const localPath = document.getElementById('inpTestManifestUrl').value.trim() || './assets-manifest.json';
-    if (/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\//i.test(location.href) && !/^https?:\/\//i.test(localPath)) {
-      try {
-        const r = await fetch('/__st_local_manifest?path=' + encodeURIComponent(localPath), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json;charset=utf-8' },
-          body: text,
-        });
-        if (r && r.ok) {
-          setManifestStatus('已实时写入本地 ' + localPath + '（' + ts + '）；在「差分 · 设置」点「点击更新」即可拉取生效。', 'ok');
-          return;
-        }
-      } catch (_) {}
-    }
-    setManifestStatus('草稿已更新（' + ts + '）；点「📂 绑定本地 JSON」可开启实时写硬盘，或点「💾 保存 JSON」下载覆盖。');
-  }
-
-  function scheduleStudioWrite() {
-    if (wbWriteTimer) clearTimeout(wbWriteTimer);
-    wbWriteTimer = setTimeout(writeStudioManifestToDisk, 350);
-  }
-
   function onStudioLinkFieldEdited() {
     if (!wbManifestObj) wbManifestObj = { schemaVersion: 1, mediaBindingVersion: 'v1', assetBaseUrl: '', characters: {} };
     wbManifestObj.assetBaseUrl = document.getElementById('inpWbAssetBase').value.trim();
@@ -617,7 +577,7 @@ window.__ST_GALGAME_PREVIEW_HOST__ = true;
     }
     wbManifestObj.mediaBindingVersion = 'edit-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     document.getElementById('txtTestManifestJson').value = JSON.stringify(wbManifestObj, null, 2);
-    scheduleStudioWrite();
+    setManifestStatus('草稿已更新，点「导出 JSON」下载。');
   }
 
   document.getElementById('selWbChar').addEventListener('change', syncCharFieldsFromObj);
@@ -631,7 +591,7 @@ window.__ST_GALGAME_PREVIEW_HOST__ = true;
         wbManifestObj = parsed;
         document.getElementById('inpWbAssetBase').value = wbManifestObj.assetBaseUrl || '';
         syncCharFieldsFromObj();
-        scheduleStudioWrite();
+        setManifestStatus('草稿已更新，点「导出 JSON」下载。');
       }
     } catch (err) {
       setManifestStatus('JSON 语法有误（未写入）：' + String(err && err.message || err), 'err');
@@ -644,24 +604,7 @@ window.__ST_GALGAME_PREVIEW_HOST__ = true;
     } catch (_) {}
   });
 
-  document.getElementById('btnWbBindLocal').addEventListener('click', async () => {
-    if (typeof window.showOpenFilePicker === 'function') {
-      try {
-        const handles = await window.showOpenFilePicker({
-          multiple: false,
-          types: [{ description: 'JSON Manifest', accept: { 'application/json': ['.json'] } }]
-        });
-        if (!handles || !handles[0]) return;
-        wbFileHandle = handles[0];
-        document.getElementById('wbBoundBadge').textContent = '已绑定: ' + wbFileHandle.name;
-        const txt = (await (await wbFileHandle.getFile()).text()).trim();
-        if (txt) loadManifestIntoStudio(JSON.parse(txt), '已绑定本地 ' + wbFileHandle.name + '，修改任意链接将自动实时写盘！');
-        else setManifestStatus('已绑定空文件 ' + wbFileHandle.name + '，可点「从预览读取」生成模板。', 'ok');
-        return;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-      }
-    }
+  document.getElementById('btnWbBindLocal').addEventListener('click', () => {
     document.getElementById('inpWbFallbackJson').click();
   });
 
@@ -671,19 +614,15 @@ window.__ST_GALGAME_PREVIEW_HOST__ = true;
     try {
       const parsed = JSON.parse(await f.text());
       document.getElementById('wbBoundBadge').textContent = '已载入: ' + f.name;
-      loadManifestIntoStudio(parsed, '已载入 ' + f.name + '（file:// 下浏览器禁止直写硬盘，改完请点「💾 保存 JSON」或用在线预览台/cli preview 实时写盘）。');
+      loadManifestIntoStudio(parsed, '已载入 ' + f.name + '，修改只保留在草稿，请点「💾 导出 JSON」下载。');
     } catch (err) {
       setManifestStatus('读取 JSON 失败：' + String(err && err.message || err), 'err');
     }
   });
 
   document.getElementById('btnWbSaveLocal').addEventListener('click', async () => {
-    if (wbFileHandle) {
-      await writeStudioManifestToDisk();
-      return;
-    }
     const raw = document.getElementById('txtTestManifestJson').value.trim();
-    if (!raw) return setManifestStatus('编辑器为空，请先点「从预览读取」或绑定本地 JSON。', 'err');
+    if (!raw) return setManifestStatus('编辑器为空，请先点「从预览读取」或导入本地 JSON。', 'err');
     const blob = new Blob([raw + '\n'], { type: 'application/json;charset=utf-8' });
     const u = URL.createObjectURL(blob);
     const a = document.createElement('a');

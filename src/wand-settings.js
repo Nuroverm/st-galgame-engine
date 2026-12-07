@@ -6,7 +6,24 @@ import {
   setAssetLinkInManifest,
 } from './shared/manifest.js';
 
+export async function editBoundAssetLink(handle, patch) {
+  const original = await (await handle.getFile()).text();
+  const manifest = JSON.parse(original);
+  if (!setAssetLinkInManifest(manifest, patch)) throw new Error('无效的素材清单或链接编辑');
+  if (await (await handle.getFile()).text() !== original) throw new Error('保存期间文件已更改，请重试');
+  const writable = await handle.createWritable({ mode: 'exclusive' });
+  try {
+    await writable.write(JSON.stringify(manifest, null, 2) + '\n');
+    await writable.close();
+  } catch (err) {
+    try { await writable.abort(); } catch { /* Stream may already be closed. */ }
+    throw err;
+  }
+  return manifest;
+}
+
 (function () {
+  if (typeof window === 'undefined') return;
   'use strict';
 
   try {
@@ -538,57 +555,46 @@ import {
 
     const firstChar = (groups[0] && groups[0].names[0]) || Object.keys(presets)[0] || '';
 
-    let localHandle = null;
-    let localDraft = null;
-    let localFileName = '';
-    try {
-      localHandle = hw.__ST_GALGAME_LOCAL_JSON_HANDLE__ || null;
-      localDraft = hw.__ST_GALGAME_LOCAL_JSON_DRAFT__ || null;
-      localFileName = hw.__ST_GALGAME_LOCAL_JSON_NAME__ || (localHandle && localHandle.name) || '';
-    } catch (_) {}
-
-    function ensureLocalDraft() {
-      if (!localDraft) {
-        localDraft = JSON.parse(JSON.stringify(buildExportManifest(hw, adapter)));
-        try { hw.__ST_GALGAME_LOCAL_JSON_DRAFT__ = localDraft; } catch (_) {}
-      }
-      return localDraft;
-    }
+    // 预览草稿不拥有文件；按角色卡保存用户明确绑定的目标。
+    const localStates = hw.__ST_GALGAME_LOCAL_JSON_STATES__ ||= new Map();
+    const localKey = adapter.id || adapter.storageKey || adapter;
+    const localState = localStates.get(localKey) || { handle: null, draft: null, fileName: '', busy: false };
+    localStates.set(localKey, localState);
+    let { handle: localHandle, draft: localDraft, fileName: localFileName } = localState;
 
     function saveHandleState() {
-      try {
-        hw.__ST_GALGAME_LOCAL_JSON_HANDLE__ = localHandle;
-        hw.__ST_GALGAME_LOCAL_JSON_DRAFT__ = localDraft;
-        hw.__ST_GALGAME_LOCAL_JSON_NAME__ = localFileName;
-      } catch (_) {}
+      Object.assign(localState, { handle: localHandle, draft: localDraft, fileName: localFileName });
     }
 
-    async function writeDraftToLocalDisk() {
-      const draft = ensureLocalDraft();
-      const jsonText = JSON.stringify(draft, null, 2) + '\n';
-      const nowTime = new Date().toTimeString().slice(0, 8);
-      // 通道 1：浏览器原生 File System Access API 实时直写本地硬盘文件
-      if (localHandle && typeof localHandle.createWritable === 'function') {
-        const writable = await localHandle.createWritable();
-        await writable.write(jsonText);
-        await writable.close();
-        return { ok: true, mode: 'fsa', label: '已实时写入本地 ' + (localFileName || 'assets-manifest.json') + '（' + nowTime + '）' };
+    function canUseCliManifest() {
+      const origin = hw.location.origin;
+      return !localFileName && /^http:\/\/127\.0\.0\.1(?::\d+)?$/.test(origin) &&
+        ['', './assets-manifest.json', 'assets-manifest.json', '/assets-manifest.json', origin + '/assets-manifest.json'].includes(ui.manifestUrl);
+    }
+
+    async function saveDiffLink(patch) {
+      if (localHandle) {
+        const manifest = await editBoundAssetLink(localHandle, patch);
+        return { manifest, label: '已实时写入本地 ' + localFileName };
       }
-      // 通道 2：本地 cli preview 开发服 PUT 实时直写本地文件
-      const targetPath = String(ui.manifestUrl || './assets-manifest.json').trim();
-      if (typeof fetch === 'function' && /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\//i.test(String(location.href || '')) && !/^https?:\/\//i.test(targetPath)) {
-        try {
-          const putRes = await fetch('/__st_local_manifest?path=' + encodeURIComponent(targetPath), {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json;charset=utf-8' },
-            body: jsonText,
-          });
-          if (putRes && putRes.ok) {
-            return { ok: true, mode: 'dev-server', label: '已通过本地预览服务实时写入 ' + targetPath + '（' + nowTime + '）' };
-          }
-        } catch (_) {}
+      if (canUseCliManifest()) {
+        const res = await hw.fetch('/__st_local_manifest', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+        if (res.ok) {
+          const result = await res.json();
+          return { manifest: result.manifest, label: '已写入工作区根目录 assets-manifest.json' };
+        }
+        if (res.status !== 404 && res.status !== 405) {
+          const result = await res.json();
+          throw new Error(result.error || '预览服务保存失败');
+        }
       }
-      return { ok: false, mode: 'memory-only', label: '已更新草稿预览（尚未绑定本地硬盘文件：请点「绑定本地 JSON」开启实时写盘，或点「导出 JSON」保存）' };
+      const manifest = JSON.parse(JSON.stringify(localDraft || buildExportManifest(hw, adapter)));
+      if (!setAssetLinkInManifest(manifest, patch)) throw new Error('无效的素材链接编辑');
+      return { manifest, label: '仅更新草稿预览，未写入磁盘。可绑定本地 JSON、导出，或为 CLI 预览显式开启写入。' };
     }
 
     async function bindLocalJsonFile() {
@@ -601,18 +607,15 @@ import {
             types: [{ description: 'JSON Manifest', accept: { 'application/json': ['.json'] } }]
           });
           if (!handles || !handles[0]) return;
-          localHandle = handles[0];
-          localFileName = localHandle.name || 'assets-manifest.json';
-          const fileObj = await localHandle.getFile();
-          const txt = (await fileObj.text()).trim();
-          if (txt) {
-            const parsed = JSON.parse(txt);
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-              localDraft = parsed;
-            }
-          } else {
-            localDraft = JSON.parse(JSON.stringify(buildExportManifest(hw, adapter)));
-          }
+          if (localState.busy) throw new Error('正在保存链接，请完成后重新绑定');
+          const handle = handles[0];
+          const fileObj = await handle.getFile();
+          const parsed = JSON.parse(await fileObj.text());
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('请选择已有 JSON 对象的清单文件');
+          if (localState.busy || !host.isConnected) return;
+          localHandle = handle;
+          localFileName = fileObj.name;
+          localDraft = parsed;
           if (!ui.manifestUrl) {
             ui.manifestUrl = './' + localFileName;
             const cfg = loadMediaConfig(hw, adapter);
@@ -656,15 +659,19 @@ import {
       toast: ''
     };
 
+    function draftCharacters() {
+      return localDraft && (localDraft.characters || localDraft.presetCharacters);
+    }
+
     function hasDualForm(charName) {
-      return hasDualFormInPresets((localDraft && localDraft.characters) || presets, charName);
+      return hasDualFormInPresets(draftCharacters() || presets, charName);
     }
 
     function resolvePreviewCandidate() {
       const previewAdapter = localDraft
         ? Object.assign({}, adapter, {
             defaultAssetBaseUrl: localDraft.assetBaseUrl || adapter.defaultAssetBaseUrl,
-            presetCharacters: Object.assign({}, presets, localDraft.characters || {})
+            presetCharacters: Object.assign({}, presets, draftCharacters() || {})
           })
         : adapter;
       return resolvePreviewForAdapter(hw, previewAdapter, {
@@ -759,7 +766,7 @@ import {
 
       const bindBadge = localHandle
         ? '<span class="bind-badge">已绑定实时写入：' + escHtml(localFileName || 'assets-manifest.json') + '</span>'
-        : '<span class="bind-badge unbound">未绑定本地 JSON（仅草稿预览）</span>';
+        : '<span class="bind-badge unbound">' + (canUseCliManifest() ? 'CLI 开启写入时保存到根目录素材清单，否则仅草稿预览' : '未绑定本地 JSON（仅草稿预览）') + '</span>';
       const slotDesc = escHtml(ui.charName + ' · ' + (ui.outfitKey === 'default' ? (dual ? ui.formKey : '默认常装') : ui.outfitKey) + ' · ' + ui.exprKey + ' · ' + (ui.mediaMode === 'video' ? '动态呼吸' : (ui.mediaMode === 'sprite' ? '静态立绘' : '方形头像')));
 
       return '<div class="diff-layout">' +
@@ -1061,10 +1068,12 @@ import {
           try {
             const parsed = JSON.parse(await f.text());
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              if (localState.busy || !host.isConnected) return;
+              localHandle = null;
               localDraft = parsed;
               localFileName = f.name;
               saveHandleState();
-              ui.toast = '已载入本地草稿 ' + f.name + '（当前环境不支持直写硬盘，修改完链接后请点「导出 JSON」覆盖原文件；或在 HTTPS 在线预览台 / cli preview 下实现免下载实时写盘）。';
+              ui.toast = '已载入本地草稿 ' + f.name + '（修改后请点「导出 JSON」下载，再自行保存到原文件）。';
             }
           } catch (err) {
             ui.toast = 'JSON 解析失败：' + String((err && err.message) || err);
@@ -1075,24 +1084,26 @@ import {
 
       async function commitDiffLinkEdit() {
         const inp = modalRoot.querySelector('#inpDiffAssetUrl');
-        if (!inp) return;
+        if (!inp || localState.busy) return;
         const nextUrl = inp.value.trim();
-        const draft = ensureLocalDraft();
-        setAssetLinkInManifest(draft, {
+        const patch = {
           charName: ui.charName,
           formKey: ui.formKey,
           outfitKey: ui.outfitKey,
           exprKey: ui.exprKey,
           mediaMode: ui.mediaMode,
           newUrl: nextUrl,
-        });
-        draft.mediaBindingVersion = 'edit-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        saveHandleState();
+        };
+        localState.busy = true;
         try {
-          const wr = await writeDraftToLocalDisk();
-          ui.toast = wr.label;
+          const result = await saveDiffLink(patch);
+          localDraft = result.manifest;
+          saveHandleState();
+          ui.toast = result.label;
         } catch (err) {
           ui.toast = '写入本地 JSON 失败：' + String((err && err.message) || err);
+        } finally {
+          localState.busy = false;
         }
         render();
       }
@@ -1124,14 +1135,16 @@ import {
         }
         ui.toast = '正在读取 JSON 清单并更新…';
         render();
-        let res = nextUrl ? await syncManifestForAdapter(hw, adapter, nextUrl, { force: true, noCache: true }) : { ok: false, reason: 'no-url' };
-        // 若远端/相对路径拉取失败但已绑定本地硬盘 FileHandle（例如在 GitHub Pages HTTPS 上编辑本地 D 盘 JSON），自动直接从绑定文件读取最新内容更新！
-        if ((!res || !res.ok) && localHandle && typeof localHandle.getFile === 'function') {
+        const readHandle = !nextUrl || nextUrl === './' + localFileName ? localHandle : null;
+        let res = !readHandle && nextUrl
+          ? await syncManifestForAdapter(hw, adapter, nextUrl, { force: true, noCache: true })
+          : { ok: false, reason: 'no-url' };
+        if (readHandle) {
           try {
-            const fileObj = await localHandle.getFile();
+            const fileObj = await readHandle.getFile();
             const parsed = JSON.parse(await fileObj.text());
-            res = applyManifestForAdapter(hw, adapter, parsed, { manifestUrl: nextUrl || ('./' + localFileName), persist: true });
-            if (res && res.ok) {
+            res = applyManifestForAdapter(hw, adapter, parsed, { manifestUrl: nextUrl || ('./' + fileObj.name), persist: true });
+            if (res && res.ok && !localState.busy && localHandle === readHandle && host.isConnected) {
               localDraft = JSON.parse(JSON.stringify(parsed));
               saveHandleState();
             }
@@ -1140,7 +1153,7 @@ import {
           }
         }
         if (res && res.ok) {
-          if (res.manifest) {
+          if (res.manifest && !localState.busy && !localFileName && host.isConnected) {
             localDraft = JSON.parse(JSON.stringify(res.manifest));
             saveHandleState();
           }

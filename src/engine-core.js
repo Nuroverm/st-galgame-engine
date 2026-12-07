@@ -2397,6 +2397,7 @@ import { createPluginRegistry } from './core/plugins.js';
   }
 
   function startStageWithPreload(startIdx, onReady) {
+    clearTimers();
     const idx = Number(startIdx) || 0;
     const tasks = collectSceneAssetTasks(idx, { staticOnly: false });
     const overlay = document.getElementById('galPreloadOverlay');
@@ -2405,6 +2406,7 @@ import { createPluginRegistry } from './core/plugins.js';
     const skipBtn = document.getElementById('galPreloadSkipBtn');
 
     const finishPlay = () => {
+      if (!stageActive) return;
       if (overlay) overlay.classList.remove('open');
       if (theaterPrefs.defaultAutoPlay) {
         autoPlay = true;
@@ -2464,6 +2466,7 @@ import { createPluginRegistry } from './core/plugins.js';
       if (settled || cursor >= total) return;
       const task = tasks[cursor++];
       runSinglePreload(task).finally(() => {
+        if (settled) return;
         doneCount++;
         updateUi();
         if (doneCount >= total) {
@@ -2885,6 +2888,7 @@ import { createPluginRegistry } from './core/plugins.js';
 
   function destroyLive2DStage(preserveEpoch) {
     if (!preserveEpoch) syncEpoch++;
+    if (!preserveEpoch) activeSpeakerName = '';
     l2dLoading.clear();
     l2dModels.forEach(entry => destroyLive2DEntry(entry));
     l2dModels.clear();
@@ -3506,6 +3510,7 @@ import { createPluginRegistry } from './core/plugins.js';
       const shouldPause = Boolean(document.hidden || isSlotHiddenForVideo(slotEl));
       const curVid = host.querySelector('video.gal-sprite-video:not(.is-incoming)');
       if (curVid && curVid.dataset.src === targetUrl) {
+        host.querySelectorAll('video.gal-sprite-video.is-incoming').forEach(disposeVideoEl);
         if (shouldPause) {
           if (!curVid.paused) { try { curVid.pause(); } catch (_) {} }
         } else if (curVid.paused) {
@@ -3661,23 +3666,26 @@ import { createPluginRegistry } from './core/plugins.js';
     if (pixiApp) pixiApp.stage.sortableChildren = true;
   }
 
-  async function syncStageActors(speaker, emotion, triggerStepAnims) {
-    const myEpoch = ++syncEpoch;
-    activeSpeakerName = speaker || '';
-    const actors = getActiveStageCast();
-    const stageState = computeStageStateAt(currentIdx);
-    const spritesHost = document.getElementById('galSpritesHost');
+  let pendingStepAnimation = false;
 
-    if (triggerStepAnims && stageState.cameraAnims.length > 0) {
-      triggerStageCameraEffects(stageState.cameraAnims);
+  async function syncStageActors(speaker, emotion, triggerStepAnims) {
+    if (triggerStepAnims) {
+      pendingStepAnimation = true;
+      activeSpeakerName = speaker || '';
     }
+    const requestedStepSpeaker = activeSpeakerName;
+    const myEpoch = ++syncEpoch;
+    const stageState = computeStageStateAt(currentIdx);
+    const actors = getActiveStageCast();
+    const spritesHost = document.getElementById('galSpritesHost');
 
     const aura = document.getElementById('galSpeakerAura');
     if (aura) {
-      const spIdx = actors.indexOf(speaker);
-      const spTr = speaker ? stageState.actors[speaker] : null;
+      const auraSpeaker = activeSpeakerName;
+      const spIdx = actors.indexOf(auraSpeaker);
+      const spTr = auraSpeaker ? stageState.actors[auraSpeaker] : null;
       if (spIdx >= 0 && (!spTr || !spTr.hidden)) {
-        const asset = getCharAsset(speaker, emotion);
+        const asset = getCharAsset(auraSpeaker, auraSpeaker === speaker ? emotion : '默认');
         aura.style.left = (getSlotXRatio(spIdx, actors.length, spTr?.slot) * 100) + '%';
         aura.style.setProperty('--active-aura', asset.color + '44');
         aura.style.opacity = '0.78';
@@ -3734,6 +3742,7 @@ import { createPluginRegistry } from './core/plugins.js';
 
     const w = stageEl.clientWidth || 1024;
     const h = stageEl.clientHeight || 576;
+    const triggerForThisRender = Boolean(stageActive && pendingStepAnimation && requestedStepSpeaker === activeSpeakerName);
 
     const loadResults = await Promise.all(actors.map(async (name, idx) => {
       const isSpeaking = speaker === name;
@@ -3831,7 +3840,7 @@ import { createPluginRegistry } from './core/plugins.js';
         const ratio = visibleActors.length > 1 ? (crowdFocusIdx / (visibleActors.length - 1)) : 0.5;
         const panPct = ((0.5 - ratio) * 9.0).toFixed(2) + '%';
         stageEl.style.setProperty('--drv3-bg-pan', panPct);
-        if (focusChanged && triggerStepAnims && crowdPanDir !== 0) {
+        if (focusChanged && effectiveTriggerAnims && crowdPanDir !== 0) {
           stageEl.classList.remove('drv3-pan-l', 'drv3-pan-r');
           void stageEl.offsetWidth;
           stageEl.classList.add(crowdPanDir > 0 ? 'drv3-pan-l' : 'drv3-pan-r');
@@ -3841,7 +3850,7 @@ import { createPluginRegistry } from './core/plugins.js';
       if (aura && speaker && visibleActors.includes(speaker)) {
         aura.style.left = '50%';
       }
-      if (focusChanged && triggerStepAnims) {
+      if (focusChanged && effectiveTriggerAnims) {
         WsTheaterAudio.playCameraPan();
       }
     } else if (stageEl) {
@@ -3850,13 +3859,18 @@ import { createPluginRegistry } from './core/plugins.js';
       if (speaker) lastDrv3FocusActor = speaker;
     }
 
+    const effectiveTriggerAnims = triggerForThisRender;
+    if (triggerForThisRender) {
+      pendingStepAnimation = false;
+      if (stageState.cameraAnims.length > 0) triggerStageCameraEffects(stageState.cameraAnims);
+    }
     for (const item of loadResults) {
       const { name, idx, isSpeaking, emo, asset, tr, entry } = item;
       const vIdx = visibleActors.indexOf(name);
       const layoutIdx = vIdx >= 0 ? vIdx : idx;
       const layoutTotal = visibleActors.length > 0 ? visibleActors.length : actors.length;
-      const stepAnim = triggerStepAnims ? stageState.stepAnims[name] : null;
-      const stepMotion = triggerStepAnims ? stageState.stepMotions[name] : null;
+      const stepAnim = effectiveTriggerAnims ? stageState.stepAnims[name] : null;
+      const stepMotion = effectiveTriggerAnims ? stageState.stepMotions[name] : null;
       let drv3Ring = null;
       if (useHuddleMode && vIdx >= 0 && !tr.hidden) {
         drv3Ring = getHuddlePlacement(vIdx, visibleActors.length, crowdFocusIdx);
@@ -3977,7 +3991,7 @@ import { createPluginRegistry } from './core/plugins.js';
         } else if (stepAnim && /^(jump|shake|nod|recoil|lean|sway|shakehead)$/.test(stepAnim)) {
           drv3Anim = stepAnim;
           if (stepAnim === 'jump' || stepAnim === 'recoil') sfxKind = 'pop';
-        } else if (useDrv3CrowdCam && crowdPanDir !== 0 && isSpeaking && triggerStepAnims) {
+        } else if (useDrv3CrowdCam && crowdPanDir !== 0 && isSpeaking && effectiveTriggerAnims) {
           // 多人转盘甩镜到达C位：按甩镜方向触发高速惯性刹停锁定（而非原地走路颠簸）
           drv3Anim = crowdPanDir > 0 ? 'pan-l' : 'pan-r';
         } else if (!useDrv3CrowdCam && !isNewSlot && !prevHidden && Math.abs(moveDelta) >= 6) {
@@ -3987,14 +4001,14 @@ import { createPluginRegistry } from './core/plugins.js';
           } else {
             drv3Anim = moveDelta > 0 ? 'walk-r' : 'walk-l';
           }
-        } else if (triggerStepAnims && isSpeaking && (!prevSpeaking || prevEmo !== emo)) {
+        } else if (effectiveTriggerAnims && isSpeaking && (!prevSpeaking || prevEmo !== emo)) {
           drv3Anim = 'pop';
           sfxKind = 'pop';
         }
 
         if (drv3Anim) {
           triggerDrv3CardAnim(card, drv3Anim);
-          if (sfxKind && triggerStepAnims) {
+          if (sfxKind && effectiveTriggerAnims) {
             WsTheaterAudio.playPaperSnap(sfxKind);
           }
         }
@@ -4008,7 +4022,7 @@ import { createPluginRegistry } from './core/plugins.js';
       }
 
       // 头顶漫画情绪符号气泡（显式指令或强情绪变化自动轻量弹出）
-      if (triggerStepAnims && !tr.hidden) {
+      if (effectiveTriggerAnims && !tr.hidden) {
         if (explicitFx) {
           spawnEmoteFx(slot, explicitFx);
         } else if (isSpeaking && (!prevSpeaking || prevEmo !== emo)) {
@@ -4311,12 +4325,12 @@ import { createPluginRegistry } from './core/plugins.js';
     img.classList.toggle('is-expr-wide', ratio >= 1.25 && ratio < 1.7);
   }
 
-  function showLine(index) {
+  function showLine(index, { redrawOnly = false } = {}) {
     if (scriptLines.length === 0) return;
     currentIdx = Math.max(0, Math.min(scriptLines.length - 1, index));
     applyStageBackdrop(currentIdx);
     // 推进剧情时提前预热后续 1-3 句对应的换装立绘与口型差分
-    for (let k = currentIdx + 1; k <= Math.min(scriptLines.length - 1, currentIdx + 3); k++) {
+    for (let k = currentIdx + 1; !redrawOnly && k <= Math.min(scriptLines.length - 1, currentIdx + 3); k++) {
       collectOutfitAssetsForBeat(k, { staticOnly: false, highPriority: true });
     }
     const item = scriptLines[currentIdx];
@@ -4398,15 +4412,16 @@ import { createPluginRegistry } from './core/plugins.js';
       if (CIRCLE_TAGS[item.speaker]) metaParts.push(CIRCLE_TAGS[item.speaker]);
       if (cueLabels.length > 0) metaParts.push(cueLabels.join(' · '));
       if (metaTag) { if (metaParts.length > 0) { metaTag.classList.remove('hidden'); metaTag.textContent = metaParts.join(' · '); } else { metaTag.classList.add('hidden'); } }
-      syncStageActors(item.speaker, item.emotion, true);
+      syncStageActors(item.speaker, item.emotion, !redrawOnly || !stageActive);
     } else {
       if (dockInner) dockInner.style.setProperty('--char-color', '#d9a45b');
       if (dockAvatar) dockAvatar.classList.add('is-hidden');
       if (nameplate) nameplate.classList.add('is-narr');
       if (emoTag) emoTag.classList.add('hidden');
       if (metaTag) { if (cueLabels.length > 0) { metaTag.classList.remove('hidden'); metaTag.textContent = cueLabels.join(' · '); } else { metaTag.classList.add('hidden'); } }
-      syncStageActors('', '默认', true);
+      syncStageActors('', '默认', !redrawOnly || !stageActive);
     }
+    if (redrawOnly) return;
 
     const curStageState = computeStageStateAt(currentIdx);
     const lineTextFx = resolveDialogueTextFx(item, curStageState);
@@ -4431,6 +4446,7 @@ import { createPluginRegistry } from './core/plugins.js';
   }
 
   let localOverlayCleanup = null;
+  let activePortalCleanup = null;
   let stageControlsBound = false;
 
   function closeAvatarZoom() {
@@ -4528,9 +4544,16 @@ import { createPluginRegistry } from './core/plugins.js';
   }
 
   function exitStage() {
+    if (activePortalCleanup) {
+      activePortalCleanup();
+      return;
+    }
+    const wasOpen = stageActive;
     stageActive = false;
     autoPlay = false;
     WsTheaterAudio.stopAmbient();
+    const bgEl = document.querySelector('#galStage .gal-bg');
+    if (bgEl) delete bgEl.dataset.wsBgKey;
     const autoBtn = document.getElementById('btnAuto');
     if (autoBtn) autoBtn.classList.remove('active');
     clearTimers();
@@ -4541,16 +4564,19 @@ import { createPluginRegistry } from './core/plugins.js';
       try {
         window.parent.postMessage({ type: 'st-gal-portal-close', portalId: portalBootData.portalId }, '*');
       } catch (_) {}
+      emitEngineEvent('stageClose', {});
       return;
     }
     if (typeof localOverlayCleanup === 'function') {
       localOverlayCleanup();
+      if (wasOpen) emitEngineEvent('stageClose', {});
       return;
     }
     const _shExit = document.getElementById('theaterShell');
     if (_shExit) _shExit.classList.remove('is-inline-playing');
     const playBtn = document.getElementById('playToggleBtn');
     if (playBtn) playBtn.innerHTML = '<svg class="ui-ico filled" viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg><span>播放本场剧场</span>';
+    if (wasOpen) emitEngineEvent('stageClose', {});
   }
 
   function bindStageControls() {
@@ -4640,7 +4666,7 @@ import { createPluginRegistry } from './core/plugins.js';
         syncDrv3();
         if (stageActive) {
           const cur = scriptLines[currentIdx] || {};
-          syncStageActors(cur.type === 'dialogue' ? cur.speaker : '', cur.type === 'dialogue' ? (cur.emotion || '默认') : '默认', true);
+          syncStageActors(cur.type === 'dialogue' ? cur.speaker : '', cur.type === 'dialogue' ? (cur.emotion || '默认') : '默认', false);
         }
       });
     }
@@ -4988,8 +5014,6 @@ import { createPluginRegistry } from './core/plugins.js';
     });
   }
 
-  let activePortalCleanup = null;
-
   function resolvePortalBaseHref() {
     try {
       if (document.baseURI && /^(https?:|file:)/i.test(document.baseURI)) return document.baseURI;
@@ -5041,6 +5065,16 @@ import { createPluginRegistry } from './core/plugins.js';
   }
 
   function launchGalgamePortal(startIndex) {
+    if (activePortalCleanup) activePortalCleanup();
+    else if (localOverlayCleanup || stageActive) exitStage();
+    if (isPortalMode) {
+      const current = scriptLines[startIndex || 0];
+      if (!current) return false;
+      stageActive = true;
+      startStageWithPreload(startIndex || 0);
+      emitEngineEvent('stageOpen', { mode: 'portal', startIndex: startIndex || 0 });
+      return true;
+    }
     const hw = hostWindow();
     const hd = hostDocument();
     const isLocalFile = window.location.protocol === 'file:';
@@ -5050,9 +5084,9 @@ import { createPluginRegistry } from './core/plugins.js';
 
     // 本地 file:// 或独立网页顶层打开时直接挂载响应式全屏浮层，避免 about:srcdoc 跨源拦截或预览错位
     if (isLocalFile || isStandaloneTop) {
-      if (typeof localOverlayCleanup === 'function') localOverlayCleanup();
+      if (localOverlayCleanup) exitStage();
       const stageEl = document.getElementById('galStage');
-      if (!stageEl) return;
+      if (!stageEl) return false;
       const origParent = stageEl.parentNode;
       const origNext = stageEl.nextSibling;
       const prevOverflow = document.body.style.overflow;
@@ -5125,9 +5159,10 @@ import { createPluginRegistry } from './core/plugins.js';
       root.addEventListener('click', (ev) => { if (ev.target === root) exitStage(); });
       stageActive = true;
       startStageWithPreload(startIndex || 0, () => {
-        setTimeout(() => stageEl.focus(), 40);
+        setTimeout(() => { if (stageActive && stageEl.parentNode === box) stageEl.focus(); }, 40);
       });
-      return;
+      emitEngineEvent('stageOpen', { mode: 'portal', startIndex: startIndex || 0 });
+      return true;
     }
 
     if (hw !== window && hd && hd.body) {
@@ -5167,16 +5202,27 @@ import { createPluginRegistry } from './core/plugins.js';
         hd.body.style.overflow = 'hidden';
 
         function closePortal() {
+          if (activePortalCleanup !== closePortal) return;
+          activePortalCleanup = null;
+          stageActive = false;
+          pendingStepAnimation = false;
+          autoPlay = false;
+          WsTheaterAudio.stopAmbient();
+          clearTimers();
+          clearPreloadPool();
+          releaseAllStageVideos();
+          destroyLive2DStage();
           hw.removeEventListener('message', onPortalMsg);
+          if (externalSyncRaf) { cancelAnimationFrame(externalSyncRaf); externalSyncRaf = 0; }
           hd.body.style.overflow = prevOverflow;
           if (root.parentNode) root.parentNode.removeChild(root);
           if (hw.__ST_GAL_PORTAL_CLOSE__ === closePortal) hw.__ST_GAL_PORTAL_CLOSE__ = null;
-          activePortalCleanup = null;
+          emitEngineEvent('stageClose', {});
         }
 
         function onPortalMsg(ev) {
           const d = ev && ev.data;
-          if (!d || d.portalId !== portalId) return;
+          if (ev.source !== iframe.contentWindow || !d || d.portalId !== portalId) return;
           if (d.type === 'st-gal-portal-close') {
             closePortal();
           } else if (d.type === 'st-gal-portal-fullscreen') {
@@ -5199,6 +5245,7 @@ import { createPluginRegistry } from './core/plugins.js';
               iframe.style.border = '1px solid rgba(180,214,255,0.22)';
             }
           } else if (d.type === 'st-gal-portal-save-cfg' && d.cfg) {
+            if (!d.cfg || typeof d.cfg !== 'object' || Array.isArray(d.cfg)) return;
             userCfg = d.cfg;
             saveSharedConfig(userCfg);
             renderTheaterView();
@@ -5209,13 +5256,15 @@ import { createPluginRegistry } from './core/plugins.js';
         hw.addEventListener('message', onPortalMsg);
         hw.__ST_GAL_PORTAL_CLOSE__ = closePortal;
         activePortalCleanup = closePortal;
-        return;
+        emitEngineEvent('stageOpen', { mode: 'portal', startIndex: startIndex || 0 });
+        return true;
       } catch (_) {}
     }
 
     const mount = document.getElementById('inlineStageMount');
     const stageEl = document.getElementById('galStage');
-    if (mount && stageEl && stageEl.parentNode !== mount) {
+    if (!mount || !stageEl) return false;
+    if (stageEl.parentNode !== mount) {
       mount.appendChild(stageEl);
       bindStageControls();
     }
@@ -5223,6 +5272,8 @@ import { createPluginRegistry } from './core/plugins.js';
     if (_shPlay) _shPlay.classList.add('is-inline-playing');
     stageActive = true;
     startStageWithPreload(startIndex || 0);
+    emitEngineEvent('stageOpen', { mode: 'portal', startIndex: startIndex || 0 });
+    return true;
   }
 
   const playToggleBtnEl = document.getElementById('playToggleBtn');
@@ -5285,7 +5336,7 @@ import { createPluginRegistry } from './core/plugins.js';
       clearPreloadPool();
       renderTheaterView();
       if (stageActive) {
-        try { showLine(currentIdx); } catch (_) {}
+        try { showLine(currentIdx, { redrawOnly: true }); } catch (_) {}
       }
       preloadSceneOutfits(0, { staticOnly: !shouldEagerPreloadTheater() });
     });
@@ -5354,18 +5405,19 @@ import { createPluginRegistry } from './core/plugins.js';
       try { cancelAnimationFrame(externalSyncRaf); } catch (_) {}
       externalSyncRaf = 0;
     }
-    clearTimers();
+    exitStage();
     clearPreloadPool();
-    destroyLive2DStage();
-    if (typeof activePortalCleanup === 'function') activePortalCleanup();
     while (disposers.length) { try { disposers.pop()?.(); } catch (_) {} }
   });
 
   // ==================== 公开模块化与 Headless API（window.STGalgameEngine） ====================
   function loadExternalScript(rawText, opts) {
     const o = opts || {};
-    rawTheaterInput = String(rawText || '');
-    const p = parseTheaterData(rawTheaterInput);
+    const nextInput = String(rawText || '');
+    const p = parseTheaterData(nextInput);
+    if (stageActive || activePortalCleanup) exitStage();
+    else clearTimers();
+    rawTheaterInput = nextInput;
     displayLines = Array.isArray(p.displayItems) ? p.displayItems : [];
     scriptLines = Array.isArray(p.scriptLines) ? p.scriptLines : [];
     castNames = Array.isArray(p.castNames) ? p.castNames : [];
@@ -5384,11 +5436,21 @@ import { createPluginRegistry } from './core/plugins.js';
     const o = opts || {};
     const stageEl = document.getElementById('galStage');
     if (!stageEl || !containerEl) return false;
+    if (stageActive || activePortalCleanup) exitStage();
     if (o.dialogueBox !== undefined) MODULES.dialogueBox = Boolean(o.dialogueBox);
+    const parent = stageEl.parentNode;
+    const next = stageEl.nextSibling;
+    const { display = '', width = '', height = '' } = stageEl.style;
     stageEl.style.display = 'block';
     stageEl.style.width = '100%';
     stageEl.style.height = '100%';
-    if (stageEl.parentNode !== containerEl) containerEl.appendChild(stageEl);
+    if (parent !== containerEl) containerEl.appendChild(stageEl);
+    localOverlayCleanup = () => {
+      localOverlayCleanup = null;
+      Object.assign(stageEl.style, { display, width, height });
+      if (parent && stageEl.parentNode !== parent) parent.insertBefore(stageEl, next?.parentNode === parent ? next : null);
+      else if (!parent && stageEl.parentNode === containerEl) containerEl.removeChild(stageEl);
+    };
     if (!stageControlsBound) bindStageControls();
     stageActive = true;
     const startIdx = Number(o.startIndex) || 0;
@@ -5422,7 +5484,7 @@ import { createPluginRegistry } from './core/plugins.js';
       } catch (_) {}
     }
     if (stageActive) {
-      try { showLine(currentIdx); } catch (_) {}
+      try { showLine(currentIdx, { redrawOnly: true }); } catch (_) {}
     }
     emitEngineEvent('manifestUpdated', merged);
     emitEngineEvent('configSync', userCfg);
@@ -5528,7 +5590,7 @@ import { createPluginRegistry } from './core/plugins.js';
       setMediaMode: (mode) => {
         theaterPrefs.staticSpriteMode = (mode === 'static');
         saveTheaterPrefs();
-        if (stageActive) showLine(currentIdx);
+        if (stageActive) showLine(currentIdx, { redrawOnly: true });
         emitEngineEvent('mediaModeChange', { mode: isStaticSpriteOnly() ? 'static' : 'dynamic' });
       },
       getDrv3Mode: () => theaterPrefs.drv3Mode !== false,
@@ -5551,14 +5613,9 @@ import { createPluginRegistry } from './core/plugins.js';
       mountInto: mountStageInto,
       open: (startIndex) => {
         if (MODULES.stage === false) return false;
-        launchGalgamePortal(Number(startIndex) || 0);
-        emitEngineEvent('stageOpen', { mode: 'portal', startIndex: Number(startIndex) || 0 });
-        return true;
+        return launchGalgamePortal(Number(startIndex) || 0);
       },
-      close: () => {
-        exitStage();
-        emitEngineEvent('stageClose', {});
-      },
+      close: exitStage,
       showLine: (index) => showLine(Number(index) || 0),
       next: () => {
         if (currentIdx < scriptLines.length - 1) showLine(currentIdx + 1);
@@ -5578,7 +5635,7 @@ import { createPluginRegistry } from './core/plugins.js';
       getState: () => ({
         index: currentIdx,
         total: scriptLines.length,
-        isOpen: stageActive,
+        isOpen: stageActive || Boolean(activePortalCleanup) || Boolean(isPortalMode && portalBootData && portalBootData.portalId),
         castNames: castNames.slice(),
         currentItem: scriptLines[currentIdx] || null,
         stageState: scriptLines.length ? computeStageStateAt(currentIdx) : null

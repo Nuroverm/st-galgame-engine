@@ -22,10 +22,13 @@
  *     Validate assets-manifest.json schema/typos, adapter guardrails & persistence keys,
  *     and (with --online) probe remote HTTP 200, CORS headers, and asset size budgets.
  *
- *   preview [project-dir] [--port 4321]
- *     Start a local zero-dep HTTP preview server supporting real-time local JSON writing
- *     (both File System Access API and PUT /__st_local_manifest) and manual click-to-update.
+ *   preview [project-dir] [--port 4321] [--allow-manifest-write]
+ *     Start a read-only local preview server by default. Opt in to same-origin
+ *     Wand link edits of the existing workspace-root assets-manifest.json.
+ *     The standalone preview-workbench keeps an older full-file PUT; CLI blocks it.
+ *     Use its File System Access binding or exported draft instead.
  */
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -43,6 +46,7 @@ import {
   readThemeCss,
 } from '../src/build-shell.mjs';
 import { fetchWithTimeout } from '../src/shared/cdn.js';
+import { setAssetLinkInManifest } from '../src/shared/manifest.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -71,7 +75,7 @@ Usage:
                           [--regex-json <path>] [--streaming-out <path>]
                           [--preview-out <path>] [--skip-cdn-check]
   st-galgame-engine doctor <manifest.json|project-dir> [--online] [--timeout 5000]
-  st-galgame-engine preview [project-dir] [--port 4321]
+  st-galgame-engine preview [project-dir] [--port 4321] [--allow-manifest-write]
   (Omit --html / --css to directly use any built-in native theme via --theme.)
 `);
 }
@@ -378,8 +382,11 @@ async function cmdDoctor(positional, flags) {
 }
 
 function cmdPreview(positional, flags) {
-  const rootDir = path.resolve(positional[0] || REPO_ROOT);
+  const rootDir = fs.realpathSync(path.resolve(positional[0] || REPO_ROOT));
   const port = Math.max(1024, Math.min(65535, Number(flags.port) || 4321));
+  const allowWrite = flags['allow-manifest-write'] === true;
+  const manifestPath = path.join(rootDir, 'assets-manifest.json');
+  const listenOrigin = 'http://127.0.0.1:' + port;
   const MIME = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'application/javascript; charset=utf-8',
@@ -394,45 +401,73 @@ function cmdPreview(positional, flags) {
     '.webm': 'video/webm',
   };
   const safeResolveInRoot = (relPath) => {
-    const clean = decodeURIComponent(String(relPath || '').split('?')[0]).replace(/^\/+/, '');
+    let clean;
+    try { clean = decodeURIComponent(relPath).replace(/^\/+/, ''); } catch { return ''; }
+    if (clean.includes('\0')) return '';
     const abs = path.resolve(rootDir, clean || '.');
     const normRoot = rootDir.endsWith(path.sep) ? rootDir : (rootDir + path.sep);
     if (abs !== rootDir && !abs.startsWith(normRoot)) return '';
     return abs;
   };
+  if (allowWrite && !fs.lstatSync(manifestPath, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error('--allow-manifest-write requires an existing regular assets-manifest.json at the workspace root');
+  }
   const server = http.createServer((req, res) => {
-    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1:' + port);
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, PUT, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, If-None-Match');
-    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
-
-    if (req.method === 'PUT' && reqUrl.pathname === '/__st_local_manifest') {
-      const rel = reqUrl.searchParams.get('path') || './assets-manifest.json';
-      const target = safeResolveInRoot(rel);
-      if (!target || !target.toLowerCase().endsWith('.json')) {
-        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ ok: false, error: 'Only .json files inside the preview workspace may be written.' }));
+    const json = (status, data) => {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(data));
+    };
+    if (req.headers.host !== new URL(listenOrigin).host) { json(403, { ok: false, error: 'Unexpected Host' }); return; }
+    let reqUrl;
+    try { reqUrl = new URL(req.url || '/', listenOrigin); } catch { json(400, { ok: false, error: 'Invalid URL' }); return; }
+    if (reqUrl.pathname === '/__st_local_manifest') {
+      if (!allowWrite || req.method !== 'PATCH') { json(405, { ok: false, error: 'Manifest patch unavailable' }); return; }
+      if (reqUrl.search || req.headers.origin !== listenOrigin || !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+        json(403, { ok: false, error: 'Expected a same-origin JSON patch with no path parameter' });
         return;
       }
       const chunks = [];
-      req.on('data', c => chunks.push(c));
+      let size = 0;
+      req.on('error', () => { if (!res.headersSent) json(400, { ok: false, error: 'Patch read failed' }); });
+      req.on('data', chunk => {
+        if (res.headersSent) return;
+        size += chunk.length;
+        if (size > 16 * 1024) { json(413, { ok: false, error: 'Manifest patch too large' }); return; }
+        chunks.push(chunk);
+      });
       req.on('end', () => {
+        if (res.headersSent) return;
+        let patch;
+        try { patch = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* Invalid JSON below. */ }
+        const keys = ['charName', 'formKey', 'outfitKey', 'exprKey', 'mediaMode', 'newUrl'];
+        if (!patch || Object.keys(patch).length !== keys.length || keys.some(k => typeof patch[k] !== 'string')) {
+          json(400, { ok: false, error: 'Expected one asset link edit' });
+          return;
+        }
+        let tmp;
         try {
-          const body = Buffer.concat(chunks).toString('utf8');
-          const parsed = JSON.parse(body);
-          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Root must be a JSON object');
-          fs.mkdirSync(path.dirname(target), { recursive: true });
-          fs.writeFileSync(target, JSON.stringify(parsed, null, 2) + '\n', 'utf8');
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ ok: true, path: target }));
+          const stat = fs.lstatSync(manifestPath);
+          if (!stat.isFile() || stat.nlink !== 1 || fs.realpathSync(manifestPath) !== manifestPath || stat.size > 4 * 1024 * 1024) {
+            throw new Error('Expected a regular assets-manifest.json of at most 4 MiB');
+          }
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          if (!setAssetLinkInManifest(manifest, patch)) throw new Error('Invalid asset link edit');
+          const next = JSON.stringify(manifest, null, 2) + '\n';
+          if (Buffer.byteLength(next) > 4 * 1024 * 1024) throw new Error('Updated manifest exceeds 4 MiB');
+          tmp = path.join(rootDir, '.assets-manifest-' + randomUUID() + '.tmp');
+          fs.writeFileSync(tmp, next, { encoding: 'utf8', mode: stat.mode & 0o777, flag: 'wx' });
+          fs.renameSync(tmp, manifestPath);
+          tmp = undefined;
+          json(200, { ok: true, manifest });
         } catch (err) {
-          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ ok: false, error: String(err && err.message || err) }));
+          json(409, { ok: false, error: '素材清单未写入：' + (err.code || err.message) });
+        } finally {
+          if (tmp) { try { fs.rmSync(tmp, { force: true }); } catch (err) { console.error('Preview temporary file cleanup failed:', err.code); } }
         }
       });
       return;
     }
+    if (req.method !== 'GET' && req.method !== 'HEAD') { json(405, { ok: false, error: 'Preview accepts only GET and HEAD' }); return; }
 
     let target = safeResolveInRoot(reqUrl.pathname);
     if (!target) { res.writeHead(403); res.end('Forbidden'); return; }
@@ -444,6 +479,9 @@ function cmdPreview(positional, flags) {
     if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
       res.writeHead(404); res.end('Not found'); return;
     }
+    const actual = fs.realpathSync(target);
+    if (actual !== rootDir && !actual.startsWith(rootDir + path.sep)) { res.writeHead(403); res.end('Forbidden'); return; }
+    target = actual;
     const ext = path.extname(target).toLowerCase();
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
@@ -457,7 +495,7 @@ function cmdPreview(positional, flags) {
       ? '/preview.html'
       : '/dist/preview-workbench.html';
     console.log(`st-galgame-engine local preview server running at http://127.0.0.1:${port}${entryHint}`);
-    console.log(`Serving workspace: ${rootDir} (real-time local JSON write enabled via File System Access API & PUT /__st_local_manifest)`);
+    console.log(`Serving workspace: ${rootDir} (${allowWrite ? 'Wand link edits enabled for assets-manifest.json' : 'read-only HTTP preview'})`);
   });
 }
 

@@ -60,6 +60,204 @@ function createHeadlessSandbox(adapter, modules) {
   return vm.createContext(win);
 }
 
+test('Unmounted embedded stage closes before opening a portal', () => {
+  const ctx = createHeadlessSandbox({ id: 'embedded-to-portal' }, { autoMount: false });
+  const mounted = [];
+  const host = { appendChild(el) { mounted.push(el); el.parentNode = this; }, removeChild(el) { mounted.splice(mounted.indexOf(el), 1); } };
+  const stage = Object.assign(ctx.document.createElement('div'), { style: {}, parentNode: null });
+  ctx.document.getElementById = id => id === 'galStage' ? stage : null;
+  const listeners = new Map();
+  const body = { style: { overflow: '' }, children: [], appendChild(el) { this.children.push(el); el.parentNode = this; }, removeChild(el) { this.children.splice(this.children.indexOf(el), 1); el.parentNode = null; } };
+  const makeNode = () => ({ style: {}, setAttribute() {}, addEventListener(type, fn) { this[type] = fn; }, appendChild(el) { this.children = [el]; el.parentNode = this; } });
+  ctx.parent = {
+    parent: null, innerWidth: 1200, innerHeight: 800,
+    document: { body, createElement: tag => makeNode(), getElementById: () => null },
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    removeEventListener: type => listeners.delete(type),
+  };
+  ctx.parent.parent = ctx.parent;
+  stage.parentNode = host;
+  host.appendChild(stage);
+  vm.runInContext(coreCode, ctx);
+  const engine = ctx.STGalgameEngine;
+  engine.stage.loadScript('{林海(平静)}你好', { renderStream: false, preload: false });
+  const seen = [];
+  engine.on('stageClose', () => seen.push(engine.stage.getState().isOpen));
+  assert.equal(engine.stage.mountInto(host, { skipPreload: true }), true);
+  assert.equal(engine.stage.getState().isOpen, true);
+  assert.equal(engine.stage.open(), true);
+  assert.equal(engine.stage.getState().isOpen, true);
+  engine.stage.close();
+  assert.deepEqual(seen, [false, false]);
+});
+
+test('CLI preview write contract defaults read-only and patches one fixed-root manifest field', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-galgame-preview-write-'));
+  const manifestPath = path.join(tmpDir, 'assets-manifest.json');
+  const privatePath = path.join(tmpDir, 'private.json');
+  fs.writeFileSync(manifestPath, JSON.stringify({ schemaVersion: 1, characters: { 林海: { sprite: 'old.png', outfits: { 泳装: { sprite: 'swim.png' } } } } }));
+  fs.writeFileSync(privatePath, '{"keep":true}');
+  const cli = path.join(root, 'bin', 'st-galgame-engine.mjs');
+  let port = 43327;
+  const server = async (...args) => {
+    const child = (await import('node:child_process')).spawn(process.execPath, [cli, ...args], { stdio: 'ignore' });
+    for (let n = 0; n < 100; n++) {
+      try { await fetch('http://127.0.0.1:' + port + '/'); break; } catch { await new Promise(resolve => setTimeout(resolve, 20)); }
+    }
+    return child;
+  };
+  try {
+    const readOnly = await server('preview', tmpDir, '--port', '43327');
+    try {
+      const denied = await fetch('http://127.0.0.1:43327/__st_local_manifest', {
+        method: 'PATCH', headers: { Origin: 'http://127.0.0.1:43327', 'Content-Type': 'application/json' }, body: JSON.stringify({ charName: '林海', formKey: '少年态', outfitKey: 'default', exprKey: 'breath', mediaMode: 'sprite', newUrl: 'blocked.png' })
+      });
+      assert.equal(denied.status, 405);
+    } finally { readOnly.kill(); }
+    port = 43328;
+    const writable = await server('preview', tmpDir, '--port', String(port), '--allow-manifest-write');
+    try {
+      const patch = { charName: '林海', formKey: '少年态', outfitKey: 'default', exprKey: 'breath', mediaMode: 'sprite', newUrl: 'new.png' };
+      const saved = await fetch('http://127.0.0.1:' + port + '/__st_local_manifest', {
+        method: 'PATCH', headers: { Origin: 'http://127.0.0.1:' + port, 'Content-Type': 'application/json' }, body: JSON.stringify(patch)
+      });
+      assert.equal(saved.status, 200);
+      const result = await saved.json();
+      assert.equal(result.manifest.characters.林海.sprite, 'new.png');
+      assert.equal(result.manifest.characters.林海.outfits.泳装.sprite, 'swim.png');
+      const wholeFilePut = await fetch('http://127.0.0.1:' + port + '/__st_local_manifest?path=private.json', {
+        method: 'PUT', headers: { Origin: 'http://127.0.0.1:' + port, 'Content-Type': 'application/json' }, body: '{}'
+      });
+      assert.equal(wholeFilePut.status, 405);
+      assert.equal(fs.readFileSync(privatePath, 'utf8'), '{"keep":true}');
+    } finally { writable.kill(); }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Portal lifecycle reports actual mount and closes exactly once', () => {
+  const ctx = createHeadlessSandbox({ id: 'portal-lifecycle' }, { autoMount: false });
+  const listeners = new Map();
+  const elements = [];
+  const makeNode = () => ({
+    style: {}, children: [], setAttribute() {}, addEventListener(type, cb) { this[type] = cb; },
+    appendChild(el) { this.children.push(el); el.parentNode = this; },
+    removeChild(el) { this.children = this.children.filter(child => child !== el); el.parentNode = null; },
+  });
+  const body = makeNode();
+  body.style.overflow = 'scroll';
+  const host = {
+    document: {
+      body, getElementById: id => elements.find(el => el.id === id && el.parentNode) || null,
+      createElement() { const el = makeNode(); elements.push(el); return el; },
+    },
+    addEventListener: (type, cb) => listeners.set(type, cb),
+    removeEventListener: type => listeners.delete(type),
+  };
+  host.parent = host;
+  ctx.parent = host;
+  vm.runInContext(coreCode, ctx);
+  const engine = ctx.STGalgameEngine;
+  engine.stage.loadScript('{林海(平静)}你好', { renderStream: false, preload: false });
+  const seen = [];
+  engine.on('stageOpen', () => seen.push(engine.stage.getState().isOpen));
+  engine.on('stageClose', () => seen.push(engine.stage.getState().isOpen));
+  assert.equal(engine.stage.open(), true);
+  assert.equal(body.children.length, 1);
+  assert.equal(body.style.overflow, 'hidden');
+  engine.stage.close();
+  engine.stage.close();
+  assert.equal(body.children.length, 0);
+  assert.equal(body.style.overflow, 'scroll');
+  assert.equal(listeners.size, 0);
+  assert.equal(engine.stage.open(), true);
+  const root = body.children[0];
+  root.click({ target: root });
+  assert.deepEqual(seen, [true, false, true, false]);
+});
+
+test('Reopening and replacing a script cancels pending stage starts', () => {
+  const ctx = createHeadlessSandbox({
+    id: 'preload-cancel', defaultAssetBaseUrl: 'https://example.test/assets',
+    backdrops: [{ id: 'room', name: '室内', file: 'room.png', keywords: ['室内'] }],
+  }, { autoMount: false, dialogueBox: false });
+  ctx.Image = class { addEventListener() {} };
+  const stage = ctx.document.createElement('div');
+  const overlay = ctx.document.createElement('div');
+  ctx.document.getElementById = id => ({ galStage: stage, galPreloadOverlay: overlay }[id] || null);
+  let serial = 0;
+  const pending = new Map();
+  ctx.setTimeout = (fn, delay) => { pending.set(++serial, { fn, delay }); return serial; };
+  ctx.clearTimeout = id => pending.delete(id);
+  vm.runInContext(coreCode, ctx);
+  const engine = ctx.STGalgameEngine;
+  engine.prefs.set({ localCache: false });
+  const load = text => engine.stage.loadScript(text, { renderStream: false, preload: false });
+  load('{林海(平静)}第一场');
+  let steps = 0;
+  engine.on('step', () => steps++);
+  const openingTimers = () => [...pending.values()].filter(timer => timer.delay === 15000);
+  engine.stage.mountInto(ctx.document.body);
+  assert.equal(openingTimers().length, 1);
+  engine.stage.mountInto(ctx.document.body);
+  assert.equal(openingTimers().length, 1);
+  load('{林海(平静)}第二场');
+  assert.equal(openingTimers().length, 0);
+  assert.equal(engine.stage.getState().isOpen, false);
+  assert.equal(steps, 0);
+});
+
+test('Asset redraw preserves pending step animation during slow model load', async () => {
+  const ctx = createHeadlessSandbox({ id: 'slow-model-redraw' }, { autoMount: false, dialogueBox: false });
+  const stage = ctx.document.createElement('div');
+  const sprites = ctx.document.createElement('div');
+  let loadModel;
+  const model = { destroy() {}, focus() {}, motion() {} };
+  ctx.PIXI = {
+    Application: class { constructor() { this.stage = { sortableChildren: false, children: [], addChild() {}, removeChild() {} }; this.renderer = { resize() {} }; } destroy() {} },
+    Ticker: {},
+    live2d: { Live2DModel: { registerTicker() {}, from: () => new Promise(resolve => { loadModel = () => resolve(model); }) } },
+  };
+  ctx.PIXI.live2d.Live2DModel.from = url => new Promise(resolve => { loadModel = () => resolve(model); });
+  ctx.document.getElementById = id => ({ galStage: stage, galSpritesHost: sprites }[id] || null);
+  ctx.document.querySelector = () => null;
+  vm.runInContext(coreCode, ctx);
+  const engine = ctx.STGalgameEngine;
+  engine.stage.loadScript('{林海(平静)}你好', { renderStream: false, preload: false });
+  engine.prefs.get();
+  engine.assets.applyManifest({ characters: { 林海: { sprite: 'https://assets.example/sprite.png', live2dUrl: 'https://assets.example/model.json' } } }, { persist: false });
+  engine.stage.mountInto(ctx.document.body, { skipPreload: true });
+  engine.assets.applyManifest({ characters: { 林海: { sprite: 'new.png' } } }, { persist: false });
+  await new Promise(resolve => setImmediate(resolve));
+  loadModel();
+  engine.stage.close();
+});
+
+test('Updating assets does not replay the current step', () => {
+  const ctx = createHeadlessSandbox({ id: 'asset-redraw' }, { autoMount: false, dialogueBox: false });
+  const stage = ctx.document.createElement('div');
+  stage.focus = () => {};
+  ctx.document.getElementById = id => id === 'galStage' ? stage : null;
+  vm.runInContext(coreCode, ctx);
+  const engine = ctx.STGalgameEngine;
+  engine.stage.loadScript('[VOICE: hello]\n{林海(平静)}你好', { renderStream: false, preload: false });
+  let steps = 0;
+  let voices = 0;
+  engine.on('step', () => steps++);
+  engine.on('voice', () => voices++);
+  assert.equal(engine.stage.mountInto(ctx.document.body, { skipPreload: true }), true);
+  assert.deepEqual([steps, voices], [1, 1]);
+  assert.equal(engine.assets.applyManifest({ characters: { 林海: { sprite: 'new.png' } } }, { persist: false }).ok, true);
+  assert.deepEqual([steps, voices], [1, 1]);
+  engine.stage.close();
+  assert.equal(engine.stage.mountInto(ctx.document.body, { skipPreload: true }), true);
+  const stepsBeforeRedraw = steps;
+  engine.assets.applyManifest({ characters: { 林海: { sprite: 'next.png' } } }, { persist: false });
+  assert.equal(steps, stepsBeforeRedraw, '切换静态立绘不得在素材重绘中重放台词事件');
+  engine.stage.close();
+});
+
 test('1. 零单卡硬编码 & 4道编译护栏校验', () => {
   assert.ok(!/warashimori|童守|御神|六位岛神|十位青年|wushu-boy|portraits_shiba|tsj-float-toggle/i.test(coreCode), 'engine-core.js 含单卡硬编码');
   assert.ok(!/warashimori|童守|御神|六位岛神|十位青年|wushu-boy|portraits_shiba|tsj-float-toggle/i.test(wandCode), 'wand-settings.js 含单卡硬编码');
@@ -340,7 +538,7 @@ test('10. 6 套内置成品风格模板（dist/themes/*.css + CLI themes / init 
     assert.ok(css.includes('ZONE A — AI RESTYLE & THEME TOKENS'), `${name}.css 缺少主模板 ZONE A`);
     assert.ok(css.includes('max-height: 500px'), `${name}.css 缺少矮横屏防切头安全契约`);
     assert.ok(css.toLowerCase().includes(presetSignatures[name].toLowerCase()), `${name}.css 缺少主题特征样式: ${presetSignatures[name]}`);
-    assert.equal(readThemeCss(name).trim(), css.trim(), `readThemeCss('${name}') 与 dist/themes/${name}.css 不一致`);
+    assert.equal(readThemeCss(name).trim(), css.replace(/\r\n/g, '\n').trim(), `readThemeCss('${name}') 与 dist/themes/${name}.css 不一致`);
   }
 
   const cli = path.join(root, 'bin', 'st-galgame-engine.mjs');
@@ -751,6 +949,11 @@ test('16. 立绘预览界面改链写本地 JSON + 设置保存路径仅点击�
   assert.equal(m.characters['林海'].emotionSprites.breath, 'sprites/new_calm.png');
   assert.equal(setAssetLinkInManifest(m, { charName: '林海', outfitKey: '泳装', exprKey: 'happy', mediaMode: 'video', newUrl: 'dyn/swim_happy.webm' }), true);
   assert.equal(m.characters['林海'].outfits['泳装'].emotionVideos.happy, 'dyn/swim_happy.webm');
+  const alias = { presetCharacters: { 阿遥: { sprite: 'old.png' } } };
+  assert.equal(setAssetLinkInManifest(alias, { charName: '阿遥', mediaMode: 'sprite', newUrl: 'new.png' }), true);
+  assert.equal(alias.characters, undefined, '编辑旧版 alias 时不得创建一个会遮蔽 alias 的 characters 对象');
+  assert.equal(alias.presetCharacters.阿遥.emotionSprites.breath, 'new.png');
+  assert.equal(setAssetLinkInManifest({ characters: {} }, { charName: '__proto__', newUrl: 'x' }), false);
 
   // 2) engine-core 默认 autoSyncManifest=false：启动不自动静默拉取，只有手动调用 syncManifest（点击更新）才拉取
   let fetchCount = 0;
